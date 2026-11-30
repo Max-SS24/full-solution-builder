@@ -25,3 +25,19 @@ describe("persona rerun fixes", () => {
     expect(onlyStatements("Thanks. Next, I need your preference for where to get care: VA or either option. You can ask about sensory needs.")).toBe("Thanks. You can ask about sensory needs.");
   });
 });
+
+import { wantsOneStep, oneStepReply, HEAD_INJURY_STEP } from "./persona-safety";
+describe("027 one step at a time", () => {
+  it("detects pacing requests", () => {
+    expect(wantsOneStep("Please give me only one step at a time; I want to stay independent.")).toBe(true);
+    expect(wantsOneStep("I want therapy in Denver")).toBe(false);
+  });
+  it("head-injury reply is short and names the medical check", () => {
+    const r = oneStepReply("Long text. More text. Even more.", "memory/head injury");
+    expect(r).toContain(HEAD_INJURY_STEP);
+    expect(r.split(/[.!]\s/).length).toBeLessThanOrEqual(4);
+  });
+  it("other needs keep only one sentence", () => {
+    expect(oneStepReply("First thing. Second thing. Third.", "anxiety")).toBe("Got it, one step at a time. First thing.");
+  });
+});

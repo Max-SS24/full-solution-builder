@@ -49,4 +49,4 @@
 - [x] Weekly checks: manual validation + recheck all failed sources
 - [x] Re-run all 38 personas live (Nov 30): 24 pass, 10 partial, 4 fail
 - [x] Persona fixes 005, 010, 020, 026 (live rerun passed)
-- [ ] Persona follow-ups: crisis/911 replies carry the results-box sentence; 027 one-step request gets long reply
+- [x] Persona follow-ups: crisis/911 replies no longer carry the comparison sentence; 027 one-step reply shortened (live rerun passed)

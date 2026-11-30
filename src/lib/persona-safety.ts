@@ -148,3 +148,14 @@ export function contactMethods(r: { kind: string; phone: string | null; provider
 export function isIntakeAsk(sentence: string): boolean {
   return /\b(i need (your|to know)|tell me (your|which|where|whether)|let me know (your|which|where|whether)|next, i need)\b/i.test(sentence);
 }
+
+/** "One step at a time" pacing requests: the results reply keeps one short sentence and, for memory/head-injury needs, the medical first step. */
+export function wantsOneStep(text: string): boolean {
+  return /\b(one (step|thing) at a time|only one step|single step|step by step, slowly|keep it short)\b/i.test(text);
+}
+export const HEAD_INJURY_STEP = "Your first step: ask a doctor for a memory and head-injury check (at the VA, your primary care team can refer you to the TBI/Polytrauma team).";
+export function oneStepReply(reply: string, need: string | null): string {
+  if (need === "memory/head injury") return `Got it, one step at a time. ${HEAD_INJURY_STEP}`;
+  const first = reply.match(/^[^.!]+[.!]/)?.[0]?.trim();
+  return `Got it, one step at a time.${first && !/one step/i.test(first) ? ` ${first}` : ""}`;
+}

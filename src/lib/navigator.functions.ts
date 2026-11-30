@@ -5,7 +5,7 @@ import { GUEST_AI_LIMIT_NOTE, GUEST_LIMIT_REPLY, countsAsGuestResult } from "./g
 import { crisisSafe } from "./result-source";
 import { AREA_CODES, US_AREAS, findNamedArea } from "./us-areas";
 import { outOfAreaNotice, withNotice } from "./coverage";
-import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, pickNeed, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp, hiddenMemoryRequest, HIDDEN_MEMORY_REPLY, isIntakeAsk } from "./persona-safety";
+import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, pickNeed, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp, hiddenMemoryRequest, HIDDEN_MEMORY_REPLY, isIntakeAsk, wantsOneStep, oneStepReply } from "./persona-safety";
 
 export type Variables = {
   location: string | null;
@@ -561,20 +561,20 @@ export const navigate = createServerFn({ method: "POST" })
     }
     const nonclinical = !crisis && nonclinicalOnly(lastUser);
     const community = results.filter((r) => !r.kind.includes("VA") && r.kind !== "Vet Center");
-    if (!conversational && !needsMore && community.length) {
+    if (!conversational && !needsMore && !crisis && community.length) {
       reply += ` Once you see them, the "What matters most" box below can compare them against what matters to you.`;
     }
 
     const vaGuide = !needsMore && wantsVa;
     const vaStage = vaGuide ? vaStageOf(variables.va_applied, variables.va_registered) : null;
-    if (vaGuide && !danger && !conversational) {
+    if (vaGuide && !crisis && !conversational) {
       reply += " Your results will include a step-by-step guide to VA care, taken from VA.gov.";
     }
 
     const readyToShow = !conversational && !needsMore && !crisis && !nonclinical && (results.length > 0 || vaGuide || !!state0);
     const { territoryHelp } = await import("./territory-guidance");
     const tHelp = !needsMore && !results.length && state0 ? territoryHelp(state0, variables.va_vs_community === "community") : null;
-    if (tHelp && !danger && !conversational) reply += ` Providers are limited in ${tHelp.area}, so below are trusted next steps that serve the area.`;
+    if (tHelp && !crisis && !conversational) reply += ` Providers are limited in ${tHelp.area}, so below are trusted next steps that serve the area.`;
 
     if (nonclinical && !aiUsed) reply = "That makes sense. You could say: \"I like living on my own and I'm not lonely. I'd love to see you, on my terms, so let's plan something small.\" I won't search for treatment unless you ask.";
     if (readyToShow && !danger && /what (information|info|details) (do )?you need/i.test(lastUser)) {
@@ -584,6 +584,7 @@ export const navigate = createServerFn({ method: "POST" })
     if (readyToShow && !danger) {
       // Ask only one thing: drop any other intake questions from this message.
       reply = onlyStatements(reply);
+      if (wantsOneStep(userText)) reply = oneStepReply(reply, variables.need);
       reply += "\n\nI have some options ready. Would you like to see your results now?";
     }
     // Guests get a limited number of result sets per day; signed-in people are unlimited.
