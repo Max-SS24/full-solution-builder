@@ -5,6 +5,19 @@ export const PICK_MARK = "Which one is yours?";
 export type FacilityPlace = { city: string; state: string; zip: null } | { city: ""; state: ""; zip: string };
 export type FacilityCandidate = { name: string; address: string | null; distance_miles: number | null };
 
+/** Includes retry prompts from chats already in progress, not just the first facility question. */
+export function isFacilityQuestion(text: string): boolean {
+  return /which VA facility|what'?s the name of (?:your VA |the )?facility or clinic/i.test(text);
+}
+
+/** A direct name is retained; a place still requires a new candidate list and confirmation. */
+export function facilityAnswer(prompt: string, answer: string): string | null {
+  if (!isFacilityQuestion(prompt)) return null;
+  if (/(not sure|don'?t know|dunno|no idea|unsure)/i.test(answer)) return "unknown";
+  if (/^\s*(yes|yeah|yep|yup|no|nope|nah|none|not yet|sure)\b/i.test(answer) || placeOf(answer)) return null;
+  return answer.trim().slice(0, 120) || null;
+}
+
 const NAME_TO_CODE = Object.fromEntries(Object.entries(US_AREAS).map(([k, v]) => [v.toLowerCase(), k]));
 
 /** Reads a place from a facility answer: "near Decatur, GA", "the clinic in Decatur Georgia", "30033". */

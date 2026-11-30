@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Fix guest facility answers after rejected candidates or an empty nearby lookup; 18 focused tests and all four live retry-to-results journeys pass.
 - [x] Browser tests for empty, ambiguous and unsupported guest searches (fallback guidance and results shown); 27 live checks pass. Fixed distances shown when no location was given.
 - [x] Pull request CI workflow: skipped at the user's request (no GitHub); tests run on request.
 - [x] Add Sunday display-preference regression tests across all 13 pages, back/forward and reloads; all 66 affected tests and live preference checks pass.

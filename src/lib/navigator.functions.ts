@@ -250,19 +250,20 @@ export const navigate = createServerFn({ method: "POST" })
     }
 
     // Short answers ("yes", "no", "not sure") to the question the navigator just asked.
+    const { placeOf, offeredNames, pickCandidate, candidatesReply, isFacilityQuestion, facilityAnswer } = await import("./facility-place");
     const lastUser = data.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
-    const prevBot = data.messages.at(-2)?.role === "assistant" ? data.messages.at(-2)!.content : "";
+    const previous = data.messages.at(-2);
+    const prevBot = previous?.role === "assistant" ? previous.content : "";
     const yn = /^\s*(yes|yeah|yep|yup|i have|i did|i am|correct|sure)\b/i.test(lastUser) ? "yes"
       : /^\s*(no|nope|nah|not yet|i haven'?t|i'?m not|never)\b/i.test(lastUser) ? "no"
       : /(not sure|don'?t know|dunno|no idea|unsure)/i.test(lastUser) ? "unsure" : null;
     if (yn && /applied for VA health care/i.test(prevBot) && !variables.va_applied) variables.va_applied = yn === "unsure" ? "no" : yn;
     else if (yn && /(registered|enrolled) as a patient/i.test(prevBot) && !variables.va_registered) variables.va_registered = yn;
-    else if (/which VA facility/i.test(prevBot) && (!variables.va_facility || !yn)) variables.va_facility = yn === "unsure" ? "unknown" : yn ? null : lastUser.trim().slice(0, 120);
+    else if (isFacilityQuestion(prevBot) && (!variables.va_facility || !yn)) variables.va_facility = facilityAnswer(prevBot, lastUser);
     // Corrections: "my facility is actually X", "that's not my facility", "wrong facility".
     const fix = correctFacility(lastUser);
     if (fix) variables.va_facility = fix === "ask" ? null : fix;
     // A facility given as a place ("near Decatur, GA") is looked up and confirmed, never guessed.
-    const { placeOf, offeredNames, pickCandidate, candidatesReply } = await import("./facility-place");
     type Place = NonNullable<ReturnType<typeof placeOf>>;
     let facilityPlace: Place | null = null;
     let facilityPrompt: string | null = null;
@@ -274,7 +275,7 @@ export const navigate = createServerFn({ method: "POST" })
       else if (pick) variables.va_facility = pick;
       else if ((facilityPlace = placeOf(typeof fix === "string" ? fix : lastUser))) holdFacility = true;
       else if (!fix) { holdFacility = true; facilityPrompt = `Sorry, I didn't catch which one. ${prevBot.slice(prevBot.indexOf("I found"))}`; }
-    } else if (/which VA facility/i.test(prevBot) || fix) {
+    } else if (isFacilityQuestion(prevBot) || fix) {
       facilityPlace = placeOf(typeof fix === "string" ? fix : lastUser);
     }
     if (!facilityPlace && variables.va_facility && variables.va_facility !== "unknown" && !offeredFac.length) facilityPlace = placeOf(variables.va_facility);
@@ -288,6 +289,7 @@ export const navigate = createServerFn({ method: "POST" })
         const names = offeredNames(m.content);
         if (names.length) { const p = pickCandidate(nextUser.content, names); if (p) confirmed = p === "none" ? null : p; }
         else if (correctFacility(nextUser.content)) confirmed = null;
+        else if (isFacilityQuestion(m.content)) confirmed = facilityAnswer(m.content, nextUser.content);
       });
       if (confirmed) variables.va_facility = confirmed;
     }
@@ -462,7 +464,10 @@ export const navigate = createServerFn({ method: "POST" })
       }
       // Their own VA facility first, matched loosely by name ("James A. Haley in Tampa").
       if (v.va_facility && v.va_facility !== "unknown") {
-        let own = pool.find((r) => (r.kind.includes("VA") || r.kind === "Vet Center") && facilityMatches(v.va_facility!, r.name, city));
+        const facilityName = v.va_facility;
+        const vaPool = pool.filter((r) => r.kind.includes("VA") || r.kind === "Vet Center");
+        let own = vaPool.find((r) => r.name === facilityName)
+          ?? vaPool.find((r) => facilityMatches(facilityName, r.name, city));
         // A facility they confirmed from the list may sit outside today's search area: look it up by its exact name.
         if (!own) {
           const { data: exact } = await sb.from("care_options").select("*").eq("va_vs_community", "va").eq("name", v.va_facility).limit(1);
