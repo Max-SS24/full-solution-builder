@@ -47,3 +47,4 @@
 - [x] Guest access: 5 free result sets per 24h, heads-up after the 4th
 - [x] Website checks: fix false 'can't be reached' (IP filter, redirect hops, firewall blocks)
 - [x] Weekly checks: manual validation + recheck all failed sources
+- [ ] Re-run the full 38-persona manual report on the published app (waits on publishing)

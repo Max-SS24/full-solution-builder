@@ -30,3 +30,6 @@ All 10 defects (VA-001 to VA-010) are fixed with regression tests; live retest p
 - Real VoiceOver / NVDA / JAWS re-test after the page-change fix.
 - Contrast audit of the Care Card and badges.
 - Legal review of Privacy and Terms pages.
+
+## Persona report fixes (Nov 30, 2026)
+The 38-persona manual report (21 fail) traced to 7 defects (VA-QA-01–07). Fixes: a separate medical-emergency path, a withdrawal-safety note on every turn, strict "clear yes" consent for results, specific needs with honest "Matches / Not listed" lines on each listing, no children's programs for adults, official housing/employment/messaging resources, comparison across every shown listing with its scope stated, and no listings under crisis help. Coverage: `src/lib/persona-report.test.ts` and `tests/browser_persona_rerun.py`.

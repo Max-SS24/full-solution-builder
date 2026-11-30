@@ -5,6 +5,7 @@ import { GUEST_AI_LIMIT_NOTE, GUEST_LIMIT_REPLY, countsAsGuestResult } from "./g
 import { crisisSafe } from "./result-source";
 import { AREA_CODES, US_AREAS, findNamedArea } from "./us-areas";
 import { outOfAreaNotice, withNotice } from "./coverage";
+import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, pickNeed, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp } from "./persona-safety";
 
 export type Variables = {
   location: string | null;
@@ -78,7 +79,7 @@ Extract search variables from the whole conversation. Reply ONLY with JSON:
  "crisis": boolean (true if any sign of immediate danger, suicide, self-harm),
  "variables": {"location": string|null ("City, ST" using the 2-letter USPS code; U.S. territories count too: PR Puerto Rico, GU Guam, VI U.S. Virgin Islands, AS American Samoa, MP Northern Mariana Islands; if only a territory is named use e.g. "Guam, GU"), "distance_miles": number|null, "care_format": "in-person"|"telehealth"|"phone"|null,
   "care_type": "therapy"|"counseling"|"psychiatry"|"group"|"iop"|"residential"|null (use "group" for support groups/group therapy; "therapy" or "counseling" for one-on-one),
-  "need": "ptsd"|"depression"|"anxiety"|"mst"|"grief"|"trauma"|"substance use"|null,
+  "need": "ptsd"|"depression"|"anxiety"|"mst"|"grief"|"trauma"|"substance use"|"sleep"|"anger"|"gambling"|"eating"|"relationships"|"memory/head injury"|"chronic pain"|"sexual health"|"lgbtq+"|"housing"|"employment"|"sensory"|null (use the specific one the person named, e.g. "sleep" for sleep support, never a broader guess),
   "payment": "va"|"tricare"|"medicaid"|"medicare"|"private"|"self-pay"|null,
   "va_vs_community": "va"|"community"|"both"|null ("va" = VA facility/Vet Center, "community" = civilian therapist or non-VA provider, ALSO use "community" whenever they say they don't want the VA, don't want to deal with the VA or government, or want to avoid VA/government care, "both" = wants to compare VA and community options or has no preference), "urgency": "routine"|"soon"|"urgent"|"crisis"|null,
   "va_applied": "yes"|"no"|null (have they applied for VA health care), "va_registered": "yes"|"no"|"unsure"|null (registered/enrolled as a patient at a VA facility), "va_facility": string|null (name of the VA facility they're registered at, or "unknown" if they don't know)}}
@@ -152,7 +153,7 @@ function fallbackExtract(text: string): Variables {
     care_type: t.includes("group") || t.includes("support group") || t.includes("peer") ? "group"
       : t.includes("one on one") || t.includes("one-on-one") || t.includes("1 on 1") || t.includes("individual") ? "therapy"
       : pick(["therapy", "counseling", "psychiatry", "residential"]),
-    need: NEED_PATTERNS.find(([, re]) => re.test(t))?.[0] ?? null,
+    need: needsSaid(t)[0] ?? NEED_PATTERNS.find(([, re]) => re.test(t))?.[0] ?? null,
     payment: pick(["tricare", "medicaid", "medicare", "self-pay"]) ?? (t.includes("insurance") ? "private" : null),
     va_vs_community: t.includes("not the va") || t.includes("community") || t.includes("civilian") || t.includes("private therapist")
         || /don'?t want (to deal with )?(the )?va/.test(t) || /no[n -]?va/.test(t) || /avoid (the )?va/.test(t)
@@ -294,6 +295,8 @@ export const navigate = createServerFn({ method: "POST" })
       if (confirmed) variables.va_facility = confirmed;
     }
     if (holdFacility) variables.va_facility = null;
+    // A specific need the person named (sleep, anger, housing...) wins over a broader guess.
+    variables.need = pickNeed(variables.need, userText);
     // The newest VA / community choice wins over anything said earlier.
     const latestChoice = fallbackExtract(lastUser).va_vs_community;
     if (latestChoice) variables.va_vs_community = latestChoice;
@@ -418,9 +421,10 @@ export const navigate = createServerFn({ method: "POST" })
           let score = 0;
           const nearby = r.distance_miles != null && r.distance_miles <= radius;
           if (state && r.state !== state && !nearby) return null;
+          if (isYouthListing(r)) return null; // adult veterans: no children's or youth programs
           if (v.va_vs_community === "va" && r.distance_miles != null && r.distance_miles <= radius) score += 2;
           if (city && r.city?.toLowerCase() === city) score += 3;
-          if (v.need && r.needs.includes(v.need)) score += 3;
+          if (v.need && (r.needs.includes(v.need) || needMatch(v.need, r)?.matched)) score += 3;
           if (v.care_format && r.formats.includes(v.care_format)) score += 2;
           if (v.care_type && r.care_types.includes(v.care_type)) score += 2;
           if (v.payment && r.payment.includes(v.payment)) score += 2;
@@ -540,10 +544,20 @@ export const navigate = createServerFn({ method: "POST" })
     const { FIND_MY_FACILITY, vaStageOf } = await import("./va-guide");
     if (!conversational && wantsVa && variables.va_facility === "unknown" && !/877-222-8387/.test(reply)) reply += ` ${FIND_MY_FACILITY}`;
     const danger: "self" | "others" | null = dangerOf(userText) ?? (crisis ? "self" : null);
-    if (danger) {
+    const medical = medicalEmergencyOf(userText) && !dangerOf(lastUser);
+    if (medical) {
       crisis = true;
-      reply = crisisReply(danger);
+      reply = MEDICAL_REPLY;
+    } else if (danger) {
+      crisis = true;
+      const follow = /Are you in immediate danger/.test(prevBot) ? crisisFollowUp(lastUser) : null;
+      reply = follow ? `${follow}\n${CRISIS_CONTACTS.map((c) => `• ${c}`).join("\n")}` : crisisReply(danger);
+    } else if (withdrawalRisk(lastUser)) {
+      reply = `${WITHDRAWAL_NOTE} ${reply.replace(WITHDRAWAL_NOTE, "")}`.trim();
+    } else if (!aiUsed && REASSURANCE_RE.test(lastUser)) {
+      reply = REASSURANCE_REPLY;
     }
+    const nonclinical = !crisis && nonclinicalOnly(lastUser);
     const community = results.filter((r) => !r.kind.includes("VA") && r.kind !== "Vet Center");
     if (!conversational && !needsMore && community.length) {
       reply += ` Once you see them, the "What matters most" box below can compare them against what matters to you.`;
@@ -555,11 +569,12 @@ export const navigate = createServerFn({ method: "POST" })
       reply += " Your results will include a step-by-step guide to VA care, taken from VA.gov.";
     }
 
-    const readyToShow = !conversational && !needsMore && !crisis && (results.length > 0 || vaGuide || !!state0);
+    const readyToShow = !conversational && !needsMore && !crisis && !nonclinical && (results.length > 0 || vaGuide || !!state0);
     const { territoryHelp } = await import("./territory-guidance");
     const tHelp = !needsMore && !results.length && state0 ? territoryHelp(state0, variables.va_vs_community === "community") : null;
     if (tHelp && !danger && !conversational) reply += ` Providers are limited in ${tHelp.area}, so below are trusted next steps that serve the area.`;
 
+    if (nonclinical && !aiUsed) reply = "That makes sense. You could say: \"I like living on my own and I'm not lonely. I'd love to see you, on my terms, so let's plan something small.\" I won't search for treatment unless you ask.";
     if (readyToShow && !danger) {
       // Ask only one thing: drop any other intake questions from this message.
       reply = onlyStatements(reply);
@@ -578,7 +593,7 @@ export const navigate = createServerFn({ method: "POST" })
     if (guestLimitReached) {
       return {
         reply: GUEST_LIMIT_REPLY, territoryHelp: null, vaStage, facilityUnknown: false, myFacility: null,
-        readyToShow: false, crisis, danger, vaGuide: false, vaStatus: null as VaStatus, vaCheckedAt: new Date().toISOString(),
+        readyToShow: false, crisis, danger, medical, officialResources: [], vaGuide: false, vaStatus: null as VaStatus, vaCheckedAt: new Date().toISOString(),
         variables, results: [] as CareResult[], needsMore, connectorError: null, aiNote: null,
         guestRemaining, guestLimitReached, guestResetAt,
       };
@@ -602,6 +617,11 @@ export const navigate = createServerFn({ method: "POST" })
       variables,
       // No location in a crisis: never show (or imply) nearby results from a default area.
       results: crisisSafe(crisis, locationGiven, checkedResults),
+      medical,
+      officialResources: crisis ? [] : [
+        ...[...new Set([variables.need, ...needsSaid(userText)])].flatMap((n) => (n && OFFICIAL_RESOURCES[n]) || []),
+        ...(wantsMessaging(userText) ? OFFICIAL_RESOURCES["messaging"]! : []),
+      ],
       needsMore,
       connectorError: error || liveError ? "A data source is temporarily unavailable." : null,
       aiNote: aiUsed ? null : !aiAllowed ? GUEST_AI_LIMIT_NOTE : aiError ?? `AI unavailable for ${activeProvider(aiCfg).name}; using basic matching.`,

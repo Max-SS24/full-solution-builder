@@ -48,6 +48,7 @@ export function ProviderMatcher({ candidates, payment }: { candidates: CareResul
       {out && !out.error && (
         <div className="mt-5 space-y-3">
           {out.summary && <p className="font-medium">{out.summary}</p>}
+          <p className="text-xs font-semibold text-ink/60">Compared all {Math.min(candidates.length, 12)} listing{candidates.length === 1 ? "" : "s"} shown{candidates.length > 12 ? " (the first 12)" : ""}, showing up to 3 closest fits. Listings left out had nothing in their official information that matched your words.</p>
           {out.matches.length === 0 && <p className="text-sm text-ink/60">No listed provider clearly fits yet.</p>}
           {out.matches.map((m, i) => (
             <div key={i} className="rounded-2xl border-2 border-ink bg-cream p-4 text-sm">

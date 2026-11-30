@@ -6,7 +6,7 @@ import { buildDataExport } from "./data-export";
 describe("QA report fixes (remaining)", () => {
   it("crisis without a location shows no results (VA-004)", () => {
     expect(crisisSafe(true, false, [1, 2])).toEqual([]);
-    expect(crisisSafe(true, true, [1, 2])).toEqual([1, 2]);
+    expect(crisisSafe(true, true, [1, 2])).toEqual([]);
     expect(crisisSafe(false, false, [1])).toEqual([1]);
   });
   it("listings without a source get no link (VA-005)", () => {

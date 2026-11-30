@@ -19,7 +19,7 @@ export function mergeSearchPrefs(quiz: Record<string, unknown>, saved: Record<st
   return { ...quiz, ...(saved ?? {}) };
 }
 
-/** A crisis message without a location never shows results from a default area. */
-export function crisisSafe<T>(crisis: boolean, locationGiven: boolean, results: T[]): T[] {
-  return crisis && !locationGiven ? [] : results;
+/** Crisis and medical-emergency replies never show care listings under the emergency help. */
+export function crisisSafe<T>(crisis: boolean, _locationGiven: boolean, results: T[]): T[] {
+  return crisis ? [] : results;
 }

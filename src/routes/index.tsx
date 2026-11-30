@@ -13,6 +13,7 @@ import { useAccount } from "@/hooks/useAccount";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { ProviderMatcher } from "@/components/ProviderMatcher";
+import { isClearYes, isClearNo, needMatch } from "@/lib/persona-safety";
 import { VA_GUIDE_CHECKED, guideFor, type VaStage } from "@/lib/va-guide";
 import { reopenCareSearch, replaceSavedCare } from "@/lib/reopened-care.functions";
 import { unavailableOptions } from "@/lib/reopened-care";
@@ -56,8 +57,6 @@ const VA_LABELS: { key: keyof Variables; label: string }[] = [
   { key: "va_registered", label: "Registered VA patient" },
   { key: "va_facility", label: "VA facility" },
 ];
-const YES_RE = /^\s*(yes|yeah|yep|yup|sure|ok|okay|please|show|ready|go ahead)\b|show (me )?(my )?results/i;
-const NO_RE = /^\s*(no|nope|nah|not yet|wait|hold on)\b/i;
 type NavOut = Awaited<ReturnType<typeof navigate>>;
 
 const KIND_TINT: Record<string, string> = { "VA facility": "bg-minttint", "Vet Center": "bg-minttint" };
@@ -100,6 +99,8 @@ function Home() {
     if (results?.length) setCard({ facility: myFacility, results, stage: vaStage, facilityUnknown });
   }, [results, myFacility, vaStage, facilityUnknown, setCard]);
   const [pending, setPending] = useState<NavOut | null>(null);
+  const [medical, setMedical] = useState(false);
+  const [officialResources, setOfficialResources] = useState<NavOut["officialResources"]>([]);
   const [quiz, setQuiz] = useState<Record<string, string>>({});
   useEffect(() => { try { setQuiz(JSON.parse(sessionStorage.getItem("van_quiz") ?? "{}")); } catch { /* none */ } }, []);
   const [tHelp, setTHelp] = useState<TerritoryHelp | null>(null);
@@ -161,7 +162,9 @@ function Home() {
     setReplacementOffer([]);
     setSavedCheckNote(null);
     setResults(out.results);
+    setOfficialResources(out.officialResources ?? []);
     setCrisis(out.crisis);
+    setMedical(!!out.medical);
     setDanger(out.danger);
     setVaGuide(out.vaGuide);
     setVaStage((out.vaStage ?? null) as VaStage | null);
@@ -231,8 +234,8 @@ function Home() {
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
     setInput("");
-    if (replacementOffer.length && YES_RE.test(text)) { await findReplacements(next, "chat"); return; }
-    if (replacementOffer.length && NO_RE.test(text) && text.split(/\s+/).length <= 3) {
+    if (replacementOffer.length && isClearYes(text)) { await findReplacements(next, "chat"); return; }
+    if (replacementOffer.length && isClearNo(text)) {
       window.__lovableEvents?.track?.("project.care_replacement_consent", {
         accepted: false, method: "chat", unavailable_count: replacementOffer.length,
       });
@@ -242,13 +245,13 @@ function Home() {
     }
     setReplacementOffer([]);
     // Answering "Would you like to see your results now?"
-    if (pending && YES_RE.test(text)) {
+    if (pending && isClearYes(text)) {
       const heads = guestNotice(pending.guestRemaining, pending.guestResetAt);
       setMessages([...next, { role: "assistant", content: "Here are your results. You can keep chatting anytime to change your search." + (heads ? "\n\n" + heads : "") }]);
       showResults(pending);
       return;
     }
-    if (pending && NO_RE.test(text) && text.split(/\s+/).length <= 3) {
+    if (pending && isClearNo(text)) {
       setMessages([...next, { role: "assistant", content: "Okay, is there anything else I can help with? Just say \"show results\" whenever you're ready." }]);
       return;
     }
@@ -273,7 +276,8 @@ function Home() {
       setNote(out.connectorError ?? out.aiNote);
       if (out.crisis) { showResults(out); window.scrollTo({ top: 0, behavior: "smooth" }); }
       else if (facilityFixed) showResults(out);
-      else setPending(out.readyToShow ? out : null);
+      // A question or side conversation keeps the results waiting instead of dropping them.
+      else setPending((prev) => (out.readyToShow ? out : out.needsMore || out.crisis ? null : prev));
       if (user && !privateMode) {
         await supabase.from("search_history").insert({
           user_id: user.id,
@@ -296,7 +300,16 @@ function Home() {
       <SiteHeader />
       <main id="main">
 
-      {crisis && (
+      {crisis && medical && (
+        <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
+          <div className="mx-auto max-w-4xl">
+            <p className="font-display text-xl font-bold">This could be a medical emergency. Call 911 now or go to the nearest emergency department.</p>
+            <p className="mt-1 font-semibold">Chest tightness, trouble breathing, fainting or dizziness need a medical check right away, even if it has felt like panic before.</p>
+            <a href="tel:911" className="mt-3 inline-block rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">🚨 </span>Call 911</a>
+          </div>
+        </div>
+      )}
+      {crisis && !medical && (
         <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
           <div className="mx-auto max-w-4xl">
             <p className="font-display text-xl font-bold">
@@ -313,7 +326,6 @@ function Home() {
               <a href="sms:741741?&body=HOME" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">✉️ </span>Crisis Text Line<br />Text HOME to 741741</a>
               <a href="tel:911" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">🚨 </span>Emergency Services<br />Call 911 or go to the nearest ER{danger === "others" ? " if anyone is in danger" : ""}</a>
             </div>
-            {!!results?.length && <p className="mt-3 text-sm font-semibold">Your closest care matches are listed below too.</p>}
           </div>
         </div>
       )}
@@ -521,6 +533,25 @@ function Home() {
               </ul>
             </section>
           )}
+          {officialResources.length > 0 && (
+            <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-5" aria-labelledby="official-res">
+              <h2 id="official-res" className="font-display text-xl font-bold">Official resources for what you asked about</h2>
+              <ul className="mt-3 space-y-2 text-sm">
+                {officialResources.map((s) => (
+                  <li key={s.url + s.text} className="flex flex-wrap gap-x-2">
+                    <span>• {s.text}</span>
+                    {s.phone && <a className="font-semibold underline" href={`tel:${s.phone}`}>{s.phone}</a>}
+                    <a className="underline text-ink/70" href={s.url} target="_blank" rel="noreferrer">Official page</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {results && results.length > 0 && vars?.need && needMatch(vars.need, results[0]!) && !results.some((r) => needMatch(vars.need, r)?.matched) && (
+            <p role="note" className="mt-6 rounded-2xl border-2 border-ink bg-sun p-4 text-sm font-semibold">
+              None of these listings name {needMatch(vars.need, results[0]!)!.label} in their official information. They are the closest verified options; call to ask whether they offer it.
+            </p>
+          )}
           {results && results.length > 0 && (
              <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
               {results.map((r) => (
@@ -550,6 +581,10 @@ function Home() {
                       </p>
                     )}
                     <p>🩺 {r.needs.join(", ")} · {r.care_types.join(", ")}</p>
+                    {(() => { const m = needMatch(vars?.need, r); return m ? (
+                      <p className={`rounded-xl border-2 border-ink px-2 py-1 text-xs font-bold ${m.matched ? "bg-minttint" : "bg-soft"}`}>
+                        {m.matched ? `Matches your need: ${m.label} (named in this listing)` : `Not listed for ${m.label} — call or check the official page to ask`}
+                      </p>) : null; })()}
                     <p>💳 {r.payment.length ? r.payment.join(", ") : "Insurance not listed by the source"}</p>
                     {r.veteran_focus && <p>🎖️ Veteran-experienced (per source)</p>}
                     {r.bio && <p className="text-ink/65">📝 {r.bio}</p>}
@@ -593,9 +628,9 @@ function Home() {
               ))}
             </div>
           )}
-          {results && results.some((r) => !r.kind.includes("VA") && r.kind !== "Vet Center") && (
+          {results && results.length > 0 && (
             <ProviderMatcher
-              candidates={results.filter((r) => !r.kind.includes("VA") && r.kind !== "Vet Center")}
+              candidates={results}
               payment={vars?.payment ?? null}
             />
           )}
