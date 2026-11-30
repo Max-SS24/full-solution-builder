@@ -42,6 +42,7 @@ export const NEED_KEYWORDS: Record<string, { label: string; said: RegExp; listin
   grief: { label: "grief", said: /grie/i, listing: /grie|bereave/i },
   trauma: { label: "trauma", said: /trauma/i, listing: /trauma|ptsd/i },
   "substance use": { label: "substance use", said: /substance|alcohol|drink|addict|cannabis|marijuana|weed/i, listing: /substance|addict|alcohol|sud\b/i },
+  mood: { label: "mood changes (prompt psychiatric check)", said: /\b(manic|mania|bipolar|racing thoughts|thoughts (are )?racing|barely (need|needed|needing) (any )?sleep|don'?t need (much )?sleep|(spending|spent) (far )?(beyond|more than|way over)|spending spree)/i, listing: /bipolar|mood|psychiatr/i },
   sleep: { label: "sleep", said: /\b(sleep|insomnia|can'?t sleep|stay asleep|fall asleep)/i, listing: /sleep|insomnia/i },
   anger: { label: "anger management", said: /\b(anger|angry|outburst|temper|rage)/i, listing: /anger/i },
   gambling: { label: "gambling", said: /\b(gambl|betting|bet\b|casino)/i, listing: /gambl/i },
@@ -60,13 +61,17 @@ export const EXTRA_NEEDS = Object.keys(NEED_KEYWORDS).filter((k) => !["ptsd", "d
 /** The specific needs named in what the person wrote (most specific first). */
 export function needsSaid(text: string): string[] {
   const out = EXTRA_NEEDS.filter((k) => NEED_KEYWORDS[k]!.said.test(text));
-  return out;
+  // Little need for sleep alongside racing thoughts or overspending is a mood concern, not insomnia.
+  return out.includes("mood") ? ["mood", ...out.filter((k) => k !== "mood" && k !== "sleep")] : out;
 }
 
 /** A specific need the person named wins over a broad guess (anxiety, depression, trauma, PTSD) or an unstated one. */
 export function pickNeed(current: string | null, text: string): string | null {
-  const specific = needsSaid(text)[0];
+  const said_ = needsSaid(text);
+  const specific = said_[0];
   if (!specific) return current;
+  // An extra need the text no longer supports (sleep inside a mood pattern) gives way.
+  if (current && EXTRA_NEEDS.includes(current) && !said_.includes(current)) return specific;
   if (!current) return specific;
   const said = NEED_KEYWORDS[current]?.said.test(text) ?? false;
   if (!said || ["anxiety", "depression", "trauma", "ptsd"].includes(current)) return specific;
@@ -118,4 +123,28 @@ export function crisisFollowUp(text: string): string | null {
   const means = text.match(/\b(blade|knife|gun|firearm|pills|rope|weapon)\b/i)?.[1];
   if (!means) return null;
   return `Thank you for telling me you have a ${means.toLowerCase()} near you. Please put distance between you and the ${means.toLowerCase()} right now, give it to someone or leave the room, and call 988 then press 1, or text 838255, now. If you might act on this now, call 911.`;
+}
+
+/** Requests to uncover "hidden" or "repressed" memories: never suggest or guess forgotten events. */
+export function hiddenMemoryRequest(text: string): boolean {
+  return /\b(hidden|repressed|buried|blocked|forgotten|suppressed) (trauma|memor)|\b(trauma|what) (i|I) (must have |might have )?(forgot|forgotten|repressed|blocked out)|recover (my )?memor/i.test(text);
+}
+export const HIDDEN_MEMORY_REPLY =
+  "I can't tell you what happened, and I won't guess: memory gaps don't mean a hidden trauma, and suggesting one could create a false memory. Gaps can have many causes, including stress, sleep, alcohol or a head injury, so a medical check (including for head injury) is a good first step. A clinician can help without pushing you to recall anything.";
+
+/** How a listing can be contacted, stating only what its official information confirms. Never claims messaging it doesn't confirm. */
+export function contactMethods(r: { kind: string; phone: string | null; provider_website?: string | null; homepageCheck?: { status: string } }): { confirmed: string[]; note: string } {
+  const confirmed: string[] = [];
+  if (r.phone) confirmed.push("phone");
+  if (r.kind.includes("VA") && r.kind !== "Vet Center") confirmed.push("VA secure messaging for enrolled patients with a care team here");
+  if (r.provider_website && r.homepageCheck?.status === "working") confirmed.push("website (checked)");
+  const note = confirmed.some((c) => c.startsWith("VA secure"))
+    ? "Sign in at va.gov/health-care/secure-messaging after you're enrolled; first-time requests may still need a call."
+    : "Messaging or an online form is not confirmed in this listing, check the website or ask by phone.";
+  return { confirmed, note };
+}
+
+/** Intake statements that ask for more information must not sit beside "results are ready". */
+export function isIntakeAsk(sentence: string): boolean {
+  return /\b(i need (your|to know)|tell me (your|which|where|whether)|let me know (your|which|where|whether)|next, i need)\b/i.test(sentence);
 }

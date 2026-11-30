@@ -13,7 +13,7 @@ import { useAccount } from "@/hooks/useAccount";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { ProviderMatcher } from "@/components/ProviderMatcher";
-import { isClearYes, isClearNo, needMatch } from "@/lib/persona-safety";
+import { isClearYes, isClearNo, needMatch, contactMethods } from "@/lib/persona-safety";
 import { VA_GUIDE_CHECKED, guideFor, type VaStage } from "@/lib/va-guide";
 import { reopenCareSearch, replaceSavedCare } from "@/lib/reopened-care.functions";
 import { unavailableOptions } from "@/lib/reopened-care";
@@ -101,6 +101,7 @@ function Home() {
   const [pending, setPending] = useState<NavOut | null>(null);
   const [medical, setMedical] = useState(false);
   const [officialResources, setOfficialResources] = useState<NavOut["officialResources"]>([]);
+  const [messaging, setMessaging] = useState(false);
   const [quiz, setQuiz] = useState<Record<string, string>>({});
   useEffect(() => { try { setQuiz(JSON.parse(sessionStorage.getItem("van_quiz") ?? "{}")); } catch { /* none */ } }, []);
   const [tHelp, setTHelp] = useState<TerritoryHelp | null>(null);
@@ -163,6 +164,7 @@ function Home() {
     setSavedCheckNote(null);
     setResults(out.results);
     setOfficialResources(out.officialResources ?? []);
+    setMessaging(!!out.messaging);
     setCrisis(out.crisis);
     setMedical(!!out.medical);
     setDanger(out.danger);
@@ -585,6 +587,10 @@ function Home() {
                       <p className={`rounded-xl border-2 border-ink px-2 py-1 text-xs font-bold ${m.matched ? "bg-minttint" : "bg-soft"}`}>
                         {m.matched ? `Matches your need: ${m.label} (named in this listing)` : `Not listed for ${m.label} — call or check the official page to ask`}
                       </p>) : null; })()}
+                    {messaging && (() => { const c = contactMethods(r); return (
+                      <p className="rounded-xl border-2 border-ink bg-soft px-2 py-1 text-xs font-bold">
+                        Ways to reach them (confirmed): {c.confirmed.length ? c.confirmed.join(" · ") : "none on file"}. <span className="font-normal">{c.note}</span>
+                      </p>); })()}
                     <p>💳 {r.payment.length ? r.payment.join(", ") : "Insurance not listed by the source"}</p>
                     {r.veteran_focus && <p>🎖️ Veteran-experienced (per source)</p>}
                     {r.bio && <p className="text-ink/65">📝 {r.bio}</p>}

@@ -48,4 +48,5 @@
 - [x] Website checks: fix false 'can't be reached' (IP filter, redirect hops, firewall blocks)
 - [x] Weekly checks: manual validation + recheck all failed sources
 - [x] Re-run all 38 personas live (Nov 30): 24 pass, 10 partial, 4 fail
-- [ ] Persona fixes: 020 non-answer to "hidden trauma" request; 026 asks question while saying results ready; 010 mania tagged as sleep; 005 no source-backed messaging contact; crisis/911 replies carry the results-box sentence; 027 one-step request gets long reply
+- [x] Persona fixes 005, 010, 020, 026 (live rerun passed)
+- [ ] Persona follow-ups: crisis/911 replies carry the results-box sentence; 027 one-step request gets long reply

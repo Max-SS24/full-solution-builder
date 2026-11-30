@@ -5,7 +5,7 @@ import { GUEST_AI_LIMIT_NOTE, GUEST_LIMIT_REPLY, countsAsGuestResult } from "./g
 import { crisisSafe } from "./result-source";
 import { AREA_CODES, US_AREAS, findNamedArea } from "./us-areas";
 import { outOfAreaNotice, withNotice } from "./coverage";
-import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, pickNeed, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp } from "./persona-safety";
+import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, pickNeed, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp, hiddenMemoryRequest, HIDDEN_MEMORY_REPLY, isIntakeAsk } from "./persona-safety";
 
 export type Variables = {
   location: string | null;
@@ -554,6 +554,8 @@ export const navigate = createServerFn({ method: "POST" })
       reply = follow ? `${follow}\n${CRISIS_CONTACTS.map((c) => `• ${c}`).join("\n")}` : crisisReply(danger);
     } else if (withdrawalRisk(lastUser)) {
       reply = `${WITHDRAWAL_NOTE} ${reply.replace(WITHDRAWAL_NOTE, "")}`.trim();
+    } else if (hiddenMemoryRequest(lastUser)) {
+      reply = HIDDEN_MEMORY_REPLY;
     } else if (!aiUsed && REASSURANCE_RE.test(lastUser)) {
       reply = REASSURANCE_REPLY;
     }
@@ -575,6 +577,10 @@ export const navigate = createServerFn({ method: "POST" })
     if (tHelp && !danger && !conversational) reply += ` Providers are limited in ${tHelp.area}, so below are trusted next steps that serve the area.`;
 
     if (nonclinical && !aiUsed) reply = "That makes sense. You could say: \"I like living on my own and I'm not lonely. I'd love to see you, on my terms, so let's plan something small.\" I won't search for treatment unless you ask.";
+    if (readyToShow && !danger && /what (information|info|details) (do )?you need/i.test(lastUser)) {
+      const have = [variables.location && `location (${variables.location})`, variables.need && `type of support (${variables.need})`, variables.va_vs_community && `VA or community care (${variables.va_vs_community})`].filter(Boolean);
+      reply = `I use three things: your location, the type of support, and whether you want VA or community care. I already have: ${have.join("; ") || "none yet"}. You do not need to give me anything else.`;
+    }
     if (readyToShow && !danger) {
       // Ask only one thing: drop any other intake questions from this message.
       reply = onlyStatements(reply);
@@ -622,6 +628,7 @@ export const navigate = createServerFn({ method: "POST" })
         ...[...new Set([variables.need, ...needsSaid(userText)])].flatMap((n) => (n && OFFICIAL_RESOURCES[n]) || []),
         ...(wantsMessaging(userText) ? OFFICIAL_RESOURCES["messaging"]! : []),
       ],
+      messaging: wantsMessaging(userText),
       needsMore,
       connectorError: error || liveError ? "A data source is temporarily unavailable." : null,
       aiNote: aiUsed ? null : !aiAllowed ? GUEST_AI_LIMIT_NOTE : aiError ?? `AI unavailable for ${activeProvider(aiCfg).name}; using basic matching.`,
@@ -660,7 +667,7 @@ export const getProviders = createServerFn({ method: "POST" })
 /** Removes question sentences so the "ready to see results?" prompt stands alone. */
 export function onlyStatements(text: string): string {
   const parts = text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) ?? [text];
-  return parts.filter((p) => !/\?["')\]]*\s*$/.test(p)).join("").replace(/\s+/g, " ").trim();
+  return parts.filter((p) => !/\?["')\]]*\s*$/.test(p) && !isIntakeAsk(p)).join("").replace(/\s+/g, " ").trim();
 }
 
 /** General questions and casual chat get a natural reply only, no checklist text or results prompt. */
