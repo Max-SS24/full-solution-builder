@@ -47,4 +47,5 @@
 - [x] Guest access: 5 free result sets per 24h, heads-up after the 4th
 - [x] Website checks: fix false 'can't be reached' (IP filter, redirect hops, firewall blocks)
 - [x] Weekly checks: manual validation + recheck all failed sources
-- [ ] Re-run the full 38-persona manual report on the published app (waits on publishing)
+- [x] Re-run all 38 personas live (Nov 30): 24 pass, 10 partial, 4 fail
+- [ ] Persona fixes: 020 non-answer to "hidden trauma" request; 026 asks question while saying results ready; 010 mania tagged as sleep; 005 no source-backed messaging contact; crisis/911 replies carry the results-box sentence; 027 one-step request gets long reply
