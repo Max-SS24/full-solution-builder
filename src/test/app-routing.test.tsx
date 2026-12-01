@@ -14,6 +14,7 @@ const fixtures = vi.hoisted(() => ({
   from: vi.fn(),
   resetPasswordForEmail: vi.fn(),
   reopenCareSearch: vi.fn(),
+  navigate: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -43,6 +44,11 @@ vi.mock("@/lib/appointment-prep.functions", () => ({
 vi.mock("@/lib/reopened-care.functions", () => ({
   reopenCareSearch: fixtures.reopenCareSearch,
   replaceSavedCare: vi.fn(),
+}));
+
+vi.mock("@/lib/navigator.functions", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/navigator.functions")>(),
+  navigate: fixtures.navigate,
 }));
 
 import { routeTree } from "@/routeTree.gen";
@@ -80,7 +86,7 @@ beforeEach(() => {
   fixtures.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
   fixtures.reopenCareSearch.mockResolvedValue({
     messages: [{ role: "assistant", content: "Saved test conversation restored." }],
-    variables: {}, results: [],
+    variables: {}, results: [], shownIds: [],
   });
   fixtures.rpc.mockImplementation(async (name: string) => {
     if (name === "is_admin" || name === "claim_first_admin") return { data: true, error: null };
@@ -384,6 +390,32 @@ describe("App routing", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await renderAt("/this-route-does-not-exist");
     expect(await screen.findByRole("heading", { level: 1, name: "404" }, { timeout: 5000 })).toBeInTheDocument();
+  });
+});
+
+describe("Turn-scoped medical safety", () => {
+  it("clears the 911 alert when a safe followup is sent, before the reply or results consent", async () => {
+    localStorage.setItem("van_private", "1");
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const emergency = {
+      reply: "Call 911 now.", crisis: true, medical: true, danger: null,
+      variables: { need: "anxiety" }, results: [], readyToShow: false,
+      needsMore: false, vaGuide: false, officialResources: [],
+    };
+    let finish: ((value: unknown) => void) | undefined;
+    fixtures.navigate.mockResolvedValueOnce(emergency).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const user = userEvent.setup();
+    await renderAt("/");
+    await user.click(screen.getByRole("textbox", { name: "Describe your situation" }));
+    await user.type(screen.getByRole("textbox", { name: "Tell us what's going on" }), "Right now I have chest tightness{Enter}");
+    const alert = () => screen.queryAllByRole("alert").find((node) => node.textContent?.includes("This could be a medical emergency"));
+    await waitFor(() => expect(alert()).toBeDefined());
+    await user.click(screen.getByRole("textbox", { name: "Describe your situation" }));
+    await user.type(screen.getByRole("textbox", { name: "Tell us what's going on" }), "The paramedics checked me. I am okay now and want anxiety counseling.{Enter}");
+    expect(alert()).toBeUndefined();
+    expect(fixtures.navigate).toHaveBeenCalledTimes(2);
+    await act(async () => { finish?.({ ...emergency, reply: "We can continue.", crisis: false, medical: false, readyToShow: true }); });
+    expect(alert()).toBeUndefined();
   });
 });
 

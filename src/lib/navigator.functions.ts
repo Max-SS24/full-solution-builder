@@ -5,7 +5,8 @@ import { GUEST_AI_LIMIT_NOTE, GUEST_LIMIT_REPLY, countsAsGuestResult } from "./g
 import { crisisSafe } from "./result-source";
 import { AREA_CODES, US_AREAS, findNamedArea } from "./us-areas";
 import { outOfAreaNotice, withNotice } from "./coverage";
-import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, pickNeed, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp, hiddenMemoryRequest, HIDDEN_MEMORY_REPLY, isIntakeAsk, wantsOneStep, oneStepReply } from "./persona-safety";
+import { recalculateNeed, excludeShown } from "./chat-continuity";
+import { medicalEmergencyOf, MEDICAL_REPLY, withdrawalRisk, WITHDRAWAL_NOTE, REASSURANCE_RE, REASSURANCE_REPLY, needsSaid, needMatch, isYouthListing, nonclinicalOnly, OFFICIAL_RESOURCES, wantsMessaging, crisisFollowUp, hiddenMemoryRequest, HIDDEN_MEMORY_REPLY, isIntakeAsk, wantsOneStep, oneStepReply } from "./persona-safety";
 
 export type Variables = {
   location: string | null;
@@ -189,6 +190,7 @@ export const navigateInput = z.object({
     .refine((p) => Object.keys(p).length <= 20, "Too many preferences")
     .optional(),
   guestId: z.string().regex(/^[a-zA-Z0-9-]{8,64}$/).optional(),
+  excludeIds: z.array(z.string().min(1).max(300)).max(5000).optional(),
 });
 
 export const navigate = createServerFn({ method: "POST" })
@@ -296,7 +298,7 @@ export const navigate = createServerFn({ method: "POST" })
     }
     if (holdFacility) variables.va_facility = null;
     // A specific need the person named (sleep, anger, housing...) wins over a broader guess.
-    variables.need = pickNeed(variables.need, userText);
+    variables.need = recalculateNeed(variables.need, data.messages);
     // The newest VA / community choice wins over anything said earlier.
     const latestChoice = fallbackExtract(lastUser).va_vs_community;
     if (latestChoice) variables.va_vs_community = latestChoice;
@@ -413,9 +415,10 @@ export const navigate = createServerFn({ method: "POST" })
       const seen = new Set(liveRows.map((r) => r.id));
       const all = [...liveRows.map((r) => ({ ...r, freshness: "live" as const })), ...stored.filter((r) => !seen.has(r.id))];
       // Community-only seekers never see VA facilities or Vet Centers.
+      const eligible = excludeShown(all, data.excludeIds ?? []);
       const pool = v.va_vs_community === "community"
-        ? all.filter((r) => !r.kind.includes("VA") && r.kind !== "Vet Center")
-        : all;
+        ? eligible.filter((r) => !r.kind.includes("VA") && r.kind !== "Vet Center")
+        : eligible;
       results = pool
         .map((r) => {
           let score = 0;
@@ -478,7 +481,7 @@ export const navigate = createServerFn({ method: "POST" })
           const o = exact?.[0];
           if (o) own = { id: o.external_id, name: o.name, kind: o.kind, city: o.city, state: o.state, formats: o.formats, needs: o.needs, care_types: o.care_types, payment: o.insurance, veteran_focus: o.veteran_focus, phone: o.phone, source_url: o.website, provider_website: o.provider_website, lat: o.lat, lon: o.lon, hours: o.hours, verified: true, last_checked: o.last_validated, source_name: "VA.gov", bio: o.bio, freshness: "saved" } as CareResult;
         }
-        if (own) results = [own, ...results.filter((r) => r.id !== own.id)].slice(0, 6);
+        if (own && !(data.excludeIds ?? []).includes(own.id)) results = [own, ...results.filter((r) => r.id !== own.id)].slice(0, 6);
         myFacility = own
           ? { name: own.name, address: addressOf(own.bio), phone: own.phone, url: own.source_url, hours: own.hours ?? null, found: true }
           : { name: v.va_facility, address: null, phone: null, url: null, found: false };
@@ -560,6 +563,9 @@ export const navigate = createServerFn({ method: "POST" })
       reply = REASSURANCE_REPLY;
     }
     const nonclinical = !crisis && nonclinicalOnly(lastUser);
+    if (data.excludeIds?.length && !results.length && !needsMore && !crisis && !nonclinical) {
+      reply = "I couldn't find additional listings for these preferences that you haven't already seen. I won't repeat your previous options. You can try a broader area or change a care preference.";
+    }
     const community = results.filter((r) => !r.kind.includes("VA") && r.kind !== "Vet Center");
     if (!conversational && !needsMore && !crisis && community.length) {
       reply += ` Once you see them, the "What matters most" box below can compare them against what matters to you.`;
@@ -571,7 +577,7 @@ export const navigate = createServerFn({ method: "POST" })
       reply += " Your results will include a step-by-step guide to VA care, taken from VA.gov.";
     }
 
-    const readyToShow = !conversational && !needsMore && !crisis && !nonclinical && (results.length > 0 || vaGuide || !!state0);
+    const readyToShow = !conversational && !needsMore && !crisis && !nonclinical && (!data.excludeIds?.length || results.length > 0) && (results.length > 0 || vaGuide || !!state0);
     const { territoryHelp } = await import("./territory-guidance");
     const tHelp = !needsMore && !results.length && state0 ? territoryHelp(state0, variables.va_vs_community === "community") : null;
     if (tHelp && !crisis && !conversational) reply += ` Providers are limited in ${tHelp.area}, so below are trusted next steps that serve the area.`;

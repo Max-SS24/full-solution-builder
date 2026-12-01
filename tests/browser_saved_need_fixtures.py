@@ -36,10 +36,13 @@ async def main():
               if(r.error)throw Error(r.error.message);return r.data;
             }''', text)
             ids.append(saved['id'])
-            for name, need, removed in [('stale-need', 'relationships', False), ('unavailable-option', 'ptsd', True)]:
+            for name, need, removed in [('stale-need', 'relationships', False), ('stale-anxiety', 'employment', False), ('unavailable-option', 'ptsd', True)]:
                 row = {key: saved[key] for key in ['user_id', 'question', 'reply', 'messages', 'variables', 'results']}
                 row['question'] = marker + ' ' + name
                 row['variables'] = {**row['variables'], 'need': need}
+                expected_need = 'anxiety' if name == 'stale-anxiety' else 'ptsd'
+                if name == 'stale-anxiety':
+                    row['messages'] = [{'role': 'user', 'content': f'My job makes my anxiety worse. I need in-person community counseling in Atlanta, GA. Test reference {marker}.'}, {'role': 'assistant', 'content': row['reply']}]
                 if removed:
                     if not row['results']:
                         raise RuntimeError('No real search results available to form replacement fixture')
@@ -53,6 +56,11 @@ async def main():
                 await page.goto('http://localhost:8080/?h=' + id)
                 await expect(page.get_by_text('Saved care options checked again.', exact=False)).to_be_visible(timeout=120000)
                 report = {'case': name, 'before': await state(page)}
+                if not removed:
+                    assert report['before']['cards'], 'Reopened fixture has no listings'
+                    assert any(expected_need in line.lower() for line in report['before']['labels']), 'Stale primary need was not recalculated'
+                    assert not any('relationship' in line.lower() or 'employment' in line.lower() for line in report['before']['labels']), 'Stale need labels remain'
+                    assert not report['before']['active_emergency'], 'Reopened fixture carries emergency alert'
                 await page.screenshot(path=str(out / (name + '.png')))
                 if removed:
                     button = page.get_by_role('button', name='Yes, find replacements', exact=True)

@@ -3,14 +3,16 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { CareResult, Variables } from "./navigator.functions";
 import { applyReopenCheck, checkOutcome, replacementCandidates } from "./reopened-care";
+import { recalculateNeed, savedShownIds } from "./chat-continuity";
 
 export const replaceSavedCare = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.uuid(), count: z.number().int().min(1).max(20) }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: history, error } = await context.supabase.from("search_history").select("variables,results").eq("id", data.id).eq("user_id", context.userId).maybeSingle();
+    const { data: history, error } = await context.supabase.from("search_history").select("messages,variables,results").eq("id", data.id).eq("user_id", context.userId).maybeSingle();
     if (error || !history) throw new Error("Saved chat could not be opened.");
-    const v = history.variables as unknown as Variables;
+    const savedVariables = history.variables as unknown as Variables;
+    const v = { ...savedVariables, need: recalculateNeed(savedVariables.need, history.messages) };
     const existing = (Array.isArray(history.results) ? history.results : []) as unknown as CareResult[];
     // Resolve the search area from its saved listings, without accepting arbitrary URLs or query text.
     const states = [...new Set(existing.map((r) => r.state).filter((s): s is string => !!s))];
@@ -46,6 +48,8 @@ export const reopenCareSearch = createServerFn({ method: "POST" })
     const { data: history, error } = await context.supabase.from("search_history").select("messages,variables,results").eq("id", data.id).eq("user_id", context.userId).maybeSingle();
     if (error || !history) throw new Error("Saved chat could not be opened.");
     const snapshots = Array.isArray(history.results) ? history.results as unknown as CareResult[] : [];
+    const savedVariables = history.variables as unknown as Variables;
+    const variables = { ...savedVariables, need: recalculateNeed(savedVariables.need, history.messages) };
     const { data: options, error: optionsError } = await context.supabase.from("care_options").select("*,data_sources(name,connector,enabled)").in("external_id", snapshots.slice(0, 20).map((r) => r.id));
     if (optionsError) throw new Error("Care options could not be checked.");
     const { recheckCare } = await import("./reopened-care.server");
@@ -54,7 +58,7 @@ export const reopenCareSearch = createServerFn({ method: "POST" })
       // History never overrides current source visibility or removal.
       if (!option || option.status === "removed") return applyReopenCheck(saved, checkOutcome("unavailable", "unchecked", new Date().toISOString()));
       const current: CareResult = { ...saved, name: option.name, kind: option.kind, city: option.city, state: option.state, phone: option.phone, bio: option.bio, formats: option.formats, needs: option.needs, care_types: option.care_types, payment: option.insurance, veteran_focus: option.veteran_focus, source_url: option.website, provider_website: option.provider_website, last_checked: option.last_validated };
-      return recheckCare(current, option.data_sources.connector, history.variables as unknown as Variables);
+      return recheckCare(current, option.data_sources.connector, variables);
     }));
-    return { messages: history.messages, variables: history.variables, results, checkedAt: new Date().toISOString() };
+    return { messages: history.messages, variables, results, shownIds: savedShownIds(history.variables, snapshots), checkedAt: new Date().toISOString() };
   });

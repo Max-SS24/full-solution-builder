@@ -7,13 +7,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, useEffect } from "react";
 import { chatTriggerKey, handleDialogKeys } from "@/lib/dialog-keys";
 import { supabase } from "@/integrations/supabase/client";
-import { navigate, getProviders, type VaStatus, type CareResult, type Variables, type Provider } from "@/lib/navigator.functions";
+import { navigate, getProviders, dangerOf, type VaStatus, type CareResult, type Variables, type Provider } from "@/lib/navigator.functions";
 import { SiteHeader, CrisisBar } from "@/components/SiteHeader";
 import { useAccount } from "@/hooks/useAccount";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { ProviderMatcher } from "@/components/ProviderMatcher";
-import { isClearYes, isClearNo, needMatch, contactMethods } from "@/lib/persona-safety";
+import { isClearYes, isClearNo, needMatch, contactMethods, medicalEmergencyOf } from "@/lib/persona-safety";
+import { wantsDifferentOptions } from "@/lib/chat-continuity";
 import { VA_GUIDE_CHECKED, guideFor, type VaStage } from "@/lib/va-guide";
 import { reopenCareSearch, replaceSavedCare } from "@/lib/reopened-care.functions";
 import { unavailableOptions } from "@/lib/reopened-care";
@@ -80,6 +81,8 @@ function Home() {
   const [busy, setBusy] = useState(false);
   const [vars, setVars] = useState<Variables | null>(null);
   const [results, setResults] = useState<RecheckedCareResult[] | null>(null);
+  const shownIds = useRef(new Set<string>());
+  const differentSearch = useRef(false);
   const reopenSearch = useServerFn(reopenCareSearch);
   const replaceCare = useServerFn(replaceSavedCare);
   const [replacementOffer, setReplacementOffer] = useState<RecheckedCareResult[]>([]);
@@ -137,6 +140,8 @@ function Home() {
     replacementViews.current?.disconnect();
     setCheckingSaved(true);
     setResults(null); setPending(null); setMyFacility(null); setVaGuide(false);
+    setCrisis(false); setMedical(false); setDanger(null);
+    shownIds.current.clear(); differentSearch.current = false;
     setSavedCheckNote(null);
     setReplacementOffer([]);
     reopenSearch({ data: { id: h } }).then((data) => {
@@ -151,6 +156,7 @@ function Home() {
       setReplacementOffer(unavailable);
       setVars(data.variables as Variables);
       setResults(data.results);
+      data.shownIds.forEach((id) => shownIds.current.add(id));
       setSavedCheckNote("Saved care options checked again. Availability, insurance and appointments still need confirmation with the provider.");
     }).catch(() => {
       if (!cancelled) setSavedCheckNote("We couldn't check this saved chat. Please reopen it to try again; old options haven't been shown as verified.");
@@ -163,6 +169,7 @@ function Home() {
     setReplacementOffer([]);
     setSavedCheckNote(null);
     setResults(out.results);
+    out.results.forEach((r) => shownIds.current.add(r.id));
     setOfficialResources(out.officialResources ?? []);
     setMessaging(!!out.messaging);
     setCrisis(out.crisis);
@@ -195,6 +202,7 @@ function Home() {
     try {
       const out = await replaceCare({ data: { id: h, count: replacementOffer.length } });
       const replaced = replacementOffer.slice(0, out.replacements.length);
+      out.replacements.forEach((r) => shownIds.current.add(r.id));
       const removed = new Set(replaced.map((r) => `${r.source_name}|${r.id}`));
       setResults((current) => [...(current ?? []).filter((r) => !removed.has(`${r.source_name}|${r.id}`)), ...out.replacements]);
       setFocused(false);
@@ -221,7 +229,7 @@ function Home() {
       // Preserve the original chat; save the replacement conversation as a new history entry.
       if (user && !privateMode && out.replacements.length) {
         const updatedResults = [...(results ?? []).filter((r) => !removed.has(`${r.source_name}|${r.id}`)), ...out.replacements];
-        const { error } = await supabase.from("search_history").insert({ user_id: user.id, question: "Find replacement care options", reply, messages: updatedMessages, variables: vars ?? {}, results: updatedResults });
+        const { error } = await supabase.from("search_history").insert({ user_id: user.id, question: "Find replacement care options", reply, messages: updatedMessages, variables: { ...(vars ?? {}), shown_listing_ids: [...shownIds.current] }, results: updatedResults });
         if (error) toast.error("Replacements are shown, but couldn't be saved to history.");
       }
     } catch {
@@ -236,6 +244,12 @@ function Home() {
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
     setInput("");
+    // Historical safety advice stays in the transcript, not as the current alert.
+    if (!medicalEmergencyOf(text) && !dangerOf(text)) {
+      setCrisis(false); setMedical(false); setDanger(null);
+    }
+    const different = wantsDifferentOptions(text);
+    if (different) { differentSearch.current = true; setPending(null); setResults(null); }
     if (replacementOffer.length && isClearYes(text)) { await findReplacements(next, "chat"); return; }
     if (replacementOffer.length && isClearNo(text)) {
       window.__lovableEvents?.track?.("project.care_replacement_consent", {
@@ -247,7 +261,7 @@ function Home() {
     }
     setReplacementOffer([]);
     // Answering "Would you like to see your results now?"
-    if (pending && isClearYes(text)) {
+    if (pending && !different && isClearYes(text)) {
       const heads = guestNotice(pending.guestRemaining, pending.guestResetAt);
       setMessages([...next, { role: "assistant", content: "Here are your results. You can keep chatting anytime to change your search." + (heads ? "\n\n" + heads : "") }]);
       showResults(pending);
@@ -259,7 +273,7 @@ function Home() {
     }
     setBusy(true);
     try {
-      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs) } });
+      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: differentSearch.current ? [...shownIds.current] : [] } });
       if (!user) updateGuestCounter(out.guestRemaining, out.guestResetAt);
       // Corrected their VA facility after seeing results: refresh the results right away, no extra question.
       const newFac = out.variables.va_facility;
@@ -275,6 +289,7 @@ function Home() {
         setResults(null); setVaGuide(false); setTHelp(null);
       }
       setVars(out.variables);
+      setCrisis(out.crisis); setMedical(!!out.medical); setDanger(out.danger);
       setNote(out.connectorError ?? out.aiNote);
       if (out.crisis) { showResults(out); window.scrollTo({ top: 0, behavior: "smooth" }); }
       else if (facilityFixed) showResults(out);
@@ -286,7 +301,7 @@ function Home() {
           question: text,
           reply: out.reply,
           messages: [...next, { role: "assistant", content: out.reply }],
-          variables: out.variables,
+          variables: { ...out.variables, shown_listing_ids: [...shownIds.current] },
           results: out.results,
         });
       }

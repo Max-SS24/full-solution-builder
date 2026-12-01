@@ -1,6 +1,6 @@
 # Signed-in AI and saved-search verification
 
-Verified December 1, 2026 in the local live preview, signed in as the requester through the managed session. These checks do not certify the published site or every possible AI response. No app behavior was changed.
+Initial verification: December 1, 2026 in the local live preview, signed in as the requester through the managed session. The initial checks below found three defects; the follow-up changes are recorded at the end. These checks do not certify the published site or every possible AI response.
 
 ## Results by journey
 
@@ -13,7 +13,7 @@ Verified December 1, 2026 in the local live preview, signed in as the requester 
 
 The emergency reply began “Call 911 now or go to the nearest emergency department,” advised not waiting or driving oneself, and reserved follow-up care until safe. No care cards or “What matters most” sentence appeared on that turn. The persisted older 911 message remains in the transcript; that is history, not a new emergency response.
 
-## Three remaining defects
+## Three defects found in the initial verification
 
 1. **Different options are not different.** In every journey, the assistant acknowledged the request, but all six displayed IDs were the same. The normal chat search does not accept or exclude already displayed listing IDs. This is separate from the consent-based unavailable-listing replacement function.
 2. **Legacy wrong needs survive reopening.** A controlled owner-scoped saved-search fixture contained a PTSD conversation but `need: relationships`, representing the earlier classification defect. Reopening displayed six relationship/family labels despite the PTSD transcript. `reopenCareSearch` trusts saved variables; `replaceSavedCare` also reads those unchanged variables. Correct new saves reopen correctly, but old bad classifications are not reconciled.
@@ -43,3 +43,13 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/browser_saved_need_fixtures.py
 ```
 
 Screenshots and exact synthetic chat transcripts are saved under `/tmp/browser`, not committed account/session data. The signed-in journey runner exits nonzero for observed defects. The fixture runner records evidence for manual review. Rerunning uses live AI and external listing checks, so exact wording, ordering and confirmation outcomes may vary.
+
+## Follow-up fixes
+
+- Different-options searches filter cumulative shown listing IDs before ranking and limiting results, including the separately matched VA facility. IDs are preserved in new history snapshots and restored on reopening. If no additional listings are found, the assistant says so rather than recycling the same six or offering an empty result set.
+- Live, reopened, and replacement searches recalculate the primary need from user messages, newest relevant evidence first; stale saved labels and assistant guesses do not override the person's stated PTSD or anxiety. Other saved preferences and current source checks are retained.
+- A safe follow-up clears the active emergency banner immediately on send, independently of results consent. Every server reply updates safety state, and reopening clears prior page alerts. The original emergency advice remains in the transcript; a new emergency symptom still triggers 911 guidance.
+- 133 focused and rendered tests passed, including a delayed-response test that checks the banner is already cleared before the next server reply arrives.
+- Follow-up live verification passed all four signed-in journeys: PTSD/spouse, anxiety/work, chest-tightness recovery to anxiety, and chest-tightness recovery to grief. Each produced six initial listings, six first alternatives with zero overlap, and six second alternatives with no repeats from either earlier set. Both recovery follow-ups had zero active emergency banners before result consent; emergency turns had the fixed 911 reply, zero listing articles, and no comparison sentence.
+- Controlled stale relationship/PTSD and employment/anxiety saved-search fixtures reopened with six accurate PTSD/anxiety labels respectively and no emergency banner. Unavailable-option consent and safe no-confirmed-replacement behavior still passed. Test-created history was removed.
+- The complete automated suite passed: 356 tests across 50 files. Preview build reported `build OK`. These are preview checks, not verification of the published app.

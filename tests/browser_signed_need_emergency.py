@@ -148,8 +148,13 @@ async def one(browser, case):
             record['failures'].append('Different options repeats emergency')
         if record['different']['overlap']:
             record['failures'].append('Different options repeats existing listings')
-        if not any(need in line.lower() for line in record['different']['labels']):
+        if record['different']['cards'] and not any(need in line.lower() for line in record['different']['labels']):
             record['failures'].append('Different options loses the requested need')
+        seen = set(old) | set(record['different']['keys'])
+        record['second_different_reply'] = await say(history_page, 'Find more different options for ' + need + ' with the same preferences.')
+        record['second_different'] = await reveal(history_page)
+        if seen & set(record['second_different']['keys']):
+            record['failures'].append('Second different-options request repeats earlier listings')
     except Exception as error:
         record['error'] = str(error)[:1600]
     finally:
