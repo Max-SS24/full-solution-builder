@@ -33,3 +33,6 @@ All 10 defects (VA-001 to VA-010) are fixed with regression tests; live retest p
 
 ## Persona report fixes (Nov 30, 2026)
 The 38-persona manual report (21 fail) traced to 7 defects (VA-QA-01–07). Fixes: a separate medical-emergency path, a withdrawal-safety note on every turn, strict "clear yes" consent for results, specific needs with honest "Matches / Not listed" lines on each listing, no children's programs for adults, official housing/employment/messaging resources, comparison across every shown listing with its scope stated, and no listings under crisis help. Coverage: `src/lib/persona-report.test.ts` and `tests/browser_persona_rerun.py`.
+
+## Signed-in AI, saved-search and different-options verification (Dec 1, 2026)
+See [the live verification report](07-signed-chat-verification.md) for the four signed-in journeys, legacy saved-need and replacement fixtures, observed defects, and repeat commands. This was a test-only request; defects found remain unfixed.
