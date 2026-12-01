@@ -544,7 +544,7 @@ export const navigate = createServerFn({ method: "POST" })
     const { FIND_MY_FACILITY, vaStageOf } = await import("./va-guide");
     if (!conversational && wantsVa && variables.va_facility === "unknown" && !/877-222-8387/.test(reply)) reply += ` ${FIND_MY_FACILITY}`;
     const danger: "self" | "others" | null = dangerOf(userText) ?? (crisis ? "self" : null);
-    const medical = medicalEmergencyOf(userText) && !dangerOf(lastUser);
+    const medical = medicalEmergencyOf(lastUser) && !dangerOf(lastUser);
     if (medical) {
       crisis = true;
       reply = MEDICAL_REPLY;

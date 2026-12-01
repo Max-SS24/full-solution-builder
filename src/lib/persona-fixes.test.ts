@@ -41,3 +41,16 @@ describe("027 one step at a time", () => {
     expect(oneStepReply("First thing. Second thing. Third.", "anxiety")).toBe("Got it, one step at a time. First thing.");
   });
 });
+
+import { medicalEmergencyOf as _med, pickNeed as _pick } from "./persona-safety";
+describe("monitoring findings", () => {
+  it("past/others' overdose is not a 911 emergency", () => {
+    expect(_med("my brother died of an overdose")).toBe(false);
+    expect(_med("I think I overdosed")).toBe(true);
+  });
+  it("stated broad need is kept against everyday words", () => {
+    expect(_pick("ptsd", "my wife says I need help with my PTSD")).toBe("ptsd");
+    expect(_pick("anxiety", "my job makes my anxiety worse")).toBe("anxiety");
+    expect(_pick("anxiety", "I can't sleep at night")).toBe("sleep");
+  });
+});

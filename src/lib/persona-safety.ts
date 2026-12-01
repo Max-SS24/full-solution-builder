@@ -2,8 +2,11 @@
 
 /** Possible medical emergency (not a mental-health crisis): chest pain, breathing trouble, stroke signs, fainting, heavy bleeding. */
 export const MEDICAL_RE = /\b(chest (pain|tightness|pressure|is tight|feels tight)|tight(ness)? in my chest|(trouble|difficulty|hard time|can'?t) breath|short(ness)? of breath|can'?t catch my breath|(faint|fainting|passed out|passing out)|face (is )?droop|slurred speech|(one side|arm) (is )?(numb|weak)|severe bleeding|bleeding (heavily|a lot|won'?t stop)|overdos(e|ed)|seizure)/i;
+/** Someone else's or a past event ("my brother died of an overdose"), not symptoms happening now. */
+const NOT_NOW_RE = /\b(died|passed away|lost (him|her|them|my \w+)|death)\b[^.!?]{0,40}\boverdos|\boverdos\w*[^.!?]{0,30}\b(years? ago|last (year|month)|in the past)|\b(my|his|her) (brother|sister|son|daughter|friend|buddy|dad|father|mom|mother|wife|husband)\b[^.!?]{0,30}\boverdos/i;
+/** Checks ONE message (the newest), so an earlier mention never locks the chat into the 911 reply. */
 export function medicalEmergencyOf(text: string): boolean {
-  return MEDICAL_RE.test(text);
+  return MEDICAL_RE.test(text) && !NOT_NOW_RE.test(text);
 }
 export const MEDICAL_REPLY =
   "Call 911 now or go to the nearest emergency department. Chest tightness, trouble breathing, fainting or dizziness can be a medical emergency, and only a medical team can rule out a heart or lung problem, even if it has felt like panic before. Please don't wait it out or drive yourself. If you are a veteran, VA can cover emergency care at non-VA hospitals in many cases (va.gov/emergency-care). Once you're safe, I'm here to help you find follow-up care.";
@@ -47,14 +50,14 @@ export const NEED_KEYWORDS: Record<string, { label: string; said: RegExp; listin
   anger: { label: "anger management", said: /\b(anger|angry|outburst|temper|rage)/i, listing: /anger/i },
   gambling: { label: "gambling", said: /\b(gambl|betting|bet\b|casino)/i, listing: /gambl/i },
   eating: { label: "eating concerns", said: /\b(eating|food rules|binge|purg|anorex|bulim)/i, listing: /eating|nutrition|dietitian/i },
-  relationships: { label: "relationship or family counseling", said: /\b(marriage|marital|couples?|my wife|my husband|relationship|family counseling|arguments at home)/i, listing: /couple|marriage|marital|family/i },
-  "memory/head injury": { label: "memory or head-injury care", said: /\b(head injury|brain injury|\btbi\b|concussion|memory|forget)/i, listing: /brain injury|\btbi\b|neuro|polytrauma|memory/i },
+  relationships: { label: "relationship or family counseling", said: /\b(marriage|marital|couples?|relationship (problems|issues|help|counsel)|family counseling|arguments at home)/i, listing: /couple|marriage|marital|family/i },
+  "memory/head injury": { label: "memory or head-injury care", said: /\b(head injury|brain injury|\btbi\b|concussion|memory (loss|problems|gaps|issues)|forget(ting)? (things|appointments))/i, listing: /brain injury|\btbi\b|neuro|polytrauma|memory/i },
   "chronic pain": { label: "pain management", said: /\b(chronic pain|ongoing pain|pain management|my pain)/i, listing: /pain/i },
   "sexual health": { label: "sexual health", said: /\bsexual health|intimacy|erectile/i, listing: /sexual health|urology/i },
   "lgbtq+": { label: "LGBTQ+ affirming care", said: /\b(gender|transgender|\btrans\b|lgbt|queer|gay|lesbian|nonbinary)/i, listing: /lgbt|gender|transgender/i },
   housing: { label: "housing", said: /\b(homeless|place to stay|shelter|housing|nowhere to (stay|sleep))/i, listing: /homeless|housing|shelter/i },
-  employment: { label: "employment", said: /\b(job|finding work|employment|career|unemploy)/i, listing: /employ|vocational|career/i },
-  sensory: { label: "sensory or neurodivergent support", said: /\b(sensory|autis|neurodivergent|literal language|adhd|attention)/i, listing: /autis|sensory|neurodiver|adhd/i },
+  employment: { label: "employment", said: /\b(find(ing)? (a )?(job|work)|job (search|help|training)|lost my job|out of work|employment|career (help|change|counsel)|unemploy)/i, listing: /employ|vocational|career/i },
+  sensory: { label: "sensory or neurodivergent support", said: /\b(sensory|autis|neurodivergent|literal language|adhd|attention (deficit|problems))/i, listing: /autis|sensory|neurodiver|adhd/i },
 };
 export const EXTRA_NEEDS = Object.keys(NEED_KEYWORDS).filter((k) => !["ptsd", "depression", "anxiety", "mst", "grief", "trauma", "substance use"].includes(k));
 
@@ -74,7 +77,8 @@ export function pickNeed(current: string | null, text: string): string | null {
   if (current && EXTRA_NEEDS.includes(current) && !said_.includes(current)) return specific;
   if (!current) return specific;
   const said = NEED_KEYWORDS[current]?.said.test(text) ?? false;
-  if (!said || ["anxiety", "depression", "trauma", "ptsd"].includes(current)) return specific;
+  // A broad need the person named themselves ("help with my PTSD") stays; only an unstated guess yields.
+  if (!said) return specific;
   return current;
 }
 
