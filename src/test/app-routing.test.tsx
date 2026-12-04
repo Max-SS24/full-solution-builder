@@ -393,6 +393,38 @@ describe("App routing", () => {
   });
 });
 
+describe("Turn-scoped different options", () => {
+  it("excludes shown listings only for explicit different-options turns, not subsequent refinements", async () => {
+    localStorage.setItem("van_private", "1");
+    fixtures.reopenCareSearch.mockResolvedValueOnce({
+      messages: [{ role: "assistant", content: "Saved conversation restored." }],
+      variables: { need: "anxiety" }, results: [], shownIds: ["first-1", "first-2"],
+    });
+    fixtures.navigate.mockResolvedValue({
+      reply: "Options ready.", crisis: false, medical: false, danger: null,
+      variables: { need: "anxiety" }, results: [], readyToShow: true,
+      needsMore: false, vaGuide: false, officialResources: [],
+    });
+    const user = userEvent.setup();
+    await renderAt("/?h=smoke-history");
+    await screen.findByText(/Saved care options checked again/);
+    async function send(text: string) {
+      await user.click(screen.getByRole("textbox", { name: "Describe your situation" }));
+      await user.type(screen.getByRole("textbox", { name: "Tell us what's going on" }), `${text}{Enter}`);
+      await waitFor(() => expect(screen.queryByText("Thinking…")).not.toBeInTheDocument());
+      await user.keyboard("{Escape}");
+    }
+    await send("Show me different options");
+    expect(fixtures.navigate.mock.calls.at(-1)?.[0].data.excludeIds).toEqual(["first-1", "first-2"]);
+    await send("Actually, telehealth only");
+    expect(fixtures.navigate.mock.calls.at(-1)?.[0].data.excludeIds).toEqual([]);
+    await send("Actually, in-person in Atlanta");
+    expect(fixtures.navigate.mock.calls.at(-1)?.[0].data.excludeIds).toEqual([]);
+    await send("Find more options");
+    expect(fixtures.navigate.mock.calls.at(-1)?.[0].data.excludeIds).toEqual(["first-1", "first-2"]);
+  });
+});
+
 describe("Turn-scoped medical safety", () => {
   it("clears the 911 alert when a safe followup is sent, before the reply or results consent", async () => {
     localStorage.setItem("van_private", "1");

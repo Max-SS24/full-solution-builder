@@ -82,7 +82,6 @@ function Home() {
   const [vars, setVars] = useState<Variables | null>(null);
   const [results, setResults] = useState<RecheckedCareResult[] | null>(null);
   const shownIds = useRef(new Set<string>());
-  const differentSearch = useRef(false);
   const reopenSearch = useServerFn(reopenCareSearch);
   const replaceCare = useServerFn(replaceSavedCare);
   const [replacementOffer, setReplacementOffer] = useState<RecheckedCareResult[]>([]);
@@ -141,7 +140,7 @@ function Home() {
     setCheckingSaved(true);
     setResults(null); setPending(null); setMyFacility(null); setVaGuide(false);
     setCrisis(false); setMedical(false); setDanger(null);
-    shownIds.current.clear(); differentSearch.current = false;
+    shownIds.current.clear();
     setSavedCheckNote(null);
     setReplacementOffer([]);
     reopenSearch({ data: { id: h } }).then((data) => {
@@ -249,7 +248,7 @@ function Home() {
       setCrisis(false); setMedical(false); setDanger(null);
     }
     const different = wantsDifferentOptions(text);
-    if (different) { differentSearch.current = true; setPending(null); setResults(null); }
+    if (different) { setPending(null); setResults(null); }
     if (replacementOffer.length && isClearYes(text)) { await findReplacements(next, "chat"); return; }
     if (replacementOffer.length && isClearNo(text)) {
       window.__lovableEvents?.track?.("project.care_replacement_consent", {
@@ -273,7 +272,7 @@ function Home() {
     }
     setBusy(true);
     try {
-      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: differentSearch.current ? [...shownIds.current] : [] } });
+      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: different ? [...shownIds.current] : [] } });
       if (!user) updateGuestCounter(out.guestRemaining, out.guestResetAt);
       // Corrected their VA facility after seeing results: refresh the results right away, no extra question.
       const newFac = out.variables.va_facility;
