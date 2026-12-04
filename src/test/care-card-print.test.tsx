@@ -18,7 +18,7 @@ describe("care card printing", () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(verify).toHaveBeenCalledTimes(2);
     expect(screen.getByText("123 Test Road")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "555-0100" })).toHaveAttribute("href", "tel:555-0100");
+    expect(screen.getByRole("link", { name: "555-0100" })).toHaveAttribute("href", "tel:5550100");
   });
 
   it("withholds guidance when the pre-print evidence check fails", async () => {

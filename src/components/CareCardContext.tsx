@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 type CardData = ComponentProps<typeof CareCard>;
 const CareCardContext = createContext<{
   card: CardData | null;
-  setCard: (card: CardData) => void;
+  setCard: (card: CardData | null) => void;
 }>({ card: null, setCard: () => {} });
 
 export function CareCardProvider({ children }: { children: ReactNode }) {

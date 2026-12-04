@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Menu } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useAccount } from "@/hooks/useAccount";
 import { useA11yAlerts } from "@/components/A11yAlert";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -34,7 +35,7 @@ export function SiteHeader() {
         <Link to="/" className="flex min-w-0 items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border-[3px] border-ink bg-sun font-display text-xl font-bold shadow-hard sm:h-11 sm:w-11 sm:rounded-2xl sm:text-2xl" aria-hidden="true">V</span>
           <div className="min-w-0">
-            <div className="truncate font-display text-lg font-bold leading-none sm:text-xl">VA Navigator</div>
+            <div className="font-display text-lg font-bold leading-tight sm:text-xl">VA Navigator</div>
             <div className="hidden truncate text-[11px] font-medium uppercase tracking-[0.14em] text-ink/55 sm:block">Veteran mental-health navigator</div>
           </div>
         </Link>
@@ -43,10 +44,12 @@ export function SiteHeader() {
           <NavLinks item={PILL} />
         </nav>
         <div className="flex shrink-0 items-center gap-2 xl:hidden">
-          <a href="/#chat" className="hidden min-h-11 items-center rounded-full bg-navy px-4 py-2 text-sm font-semibold text-cream shadow-hard min-[360px]:inline-flex">Start a chat</a>
+          <a href="/#chat" className="hidden min-h-11 items-center rounded-full bg-navy px-4 py-2 text-sm font-semibold text-cream shadow-hard md:inline-flex">Start a chat</a>
           <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger className="inline-flex min-h-11 items-center gap-2 rounded-full border-[3px] border-ink bg-paper px-4 text-sm font-semibold" aria-label="Open menu">
-              <Menu className="h-4 w-4" aria-hidden="true" />Menu
+            <SheetTrigger asChild>
+              <Button variant="outline" className="h-auto min-h-11 gap-2 rounded-full border-[3px] border-ink bg-paper px-4 text-sm font-semibold" aria-label="Open menu">
+                <Menu className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">Menu</span>
+              </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-[min(20rem,100vw)] overflow-y-auto bg-paper text-ink">
               <SheetHeader><SheetTitle className="font-display text-2xl">Menu</SheetTitle></SheetHeader>

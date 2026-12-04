@@ -1,5 +1,5 @@
 import { HOURS_NOTICE } from "@/lib/va-hours";
-import { mergeSearchPrefs, sourceLinkFor, verifiedSourceLabel } from "@/lib/result-source";
+import { mergeSearchPrefs } from "@/lib/result-source";
 import type { TerritoryHelp } from "@/lib/territory-guidance";
 import { createFileRoute } from "@tanstack/react-router";
 import { guestId, guestNotice, guestLimitReply } from "@/lib/guest-limit";
@@ -7,25 +7,26 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, useEffect } from "react";
 import { chatTriggerKey, handleDialogKeys } from "@/lib/dialog-keys";
 import { supabase } from "@/integrations/supabase/client";
-import { navigate, getProviders, dangerOf, type VaStatus, type CareResult, type Variables, type Provider } from "@/lib/navigator.functions";
+import { navigate, dangerOf, type VaStatus, type CareResult, type Variables } from "@/lib/navigator.functions";
 import { SiteHeader, CrisisBar } from "@/components/SiteHeader";
 import { useAccount } from "@/hooks/useAccount";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { ProviderMatcher } from "@/components/ProviderMatcher";
-import { isClearYes, isClearNo, needMatch, contactMethods, medicalEmergencyOf } from "@/lib/persona-safety";
+import { isClearYes, isClearNo, needMatch, medicalEmergencyOf } from "@/lib/persona-safety";
 import { wantsDifferentOptions } from "@/lib/chat-continuity";
 import { VA_GUIDE_CHECKED, guideFor, type VaStage } from "@/lib/va-guide";
 import { reopenCareSearch, replaceSavedCare } from "@/lib/reopened-care.functions";
 import { unavailableOptions } from "@/lib/reopened-care";
 import { Button } from "@/components/ui/button";
 import type { RecheckedCareResult } from "@/lib/reopened-care";
-import { communityHomepage } from "@/lib/care-links";
-import { isVaKind } from "@/lib/care-rules";
 import { CareCard } from "@/components/CareCard";
 import { useCareCard } from "@/components/CareCardContext";
 import { GuestSearchCounter } from "@/components/GuestSearchCounter";
 import { updateGuestCounter } from "@/lib/guest-counter";
+import { careCriteriaChanged } from "@/lib/care-display";
+import { CareResultCard } from "@/components/CareResultCard";
+import { CallLink } from "@/components/CallLink";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -60,17 +61,17 @@ const VA_LABELS: { key: keyof Variables; label: string }[] = [
 ];
 type NavOut = Awaited<ReturnType<typeof navigate>>;
 
-const KIND_TINT: Record<string, string> = { "VA facility": "bg-minttint", "Vet Center": "bg-minttint" };
-
 function Home() {
   const run = useServerFn(navigate);
   const { user, prefs, savePrefs } = useAccount();
   const [focused, setFocused] = useState(false);
   const sendRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const focusResults = useRef(false);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // Return keyboard focus to the chat when the message box closes.
-    if (wasOpen.current && !focused) sendRef.current?.focus();
+    if (wasOpen.current && !focused && !focusResults.current) sendRef.current?.focus();
     wasOpen.current = focused;
   }, [focused]);
   const trapDialogKeys = (e: React.KeyboardEvent<HTMLDivElement>) => handleDialogKeys(e, e.currentTarget, () => setFocused(false));
@@ -97,9 +98,7 @@ function Home() {
   const [facilityUnknown, setFacilityUnknown] = useState(false);
   const [myFacility, setMyFacility] = useState<NavOut["myFacility"]>(null);
   const { setCard } = useCareCard();
-  useEffect(() => {
-    if (results?.length) setCard({ facility: myFacility, results, stage: vaStage, facilityUnknown });
-  }, [results, myFacility, vaStage, facilityUnknown, setCard]);
+
   const [pending, setPending] = useState<NavOut | null>(null);
   const [medical, setMedical] = useState(false);
   const [officialResources, setOfficialResources] = useState<NavOut["officialResources"]>([]);
@@ -113,15 +112,25 @@ function Home() {
   const [privateMode, setPrivateMode] = useState(false);
   useEffect(() => { setPrivateMode(localStorage.getItem("van_private") === "1"); }, []);
   function setPrivate(v: boolean) { setPrivateMode(v); localStorage.setItem("van_private", v ? "1" : "0"); }
-  const loadProviders = useServerFn(getProviders);
-  const [openRes, setOpenRes] = useState<string | null>(null);
-  const [providers, setProviders] = useState<Provider[] | null>(null);
-  async function toggleProviders(id: string) {
-    if (openRes === id) { setOpenRes(null); return; }
-    setOpenRes(id);
-    setProviders(null);
-    try { setProviders(await loadProviders({ data: { resourceId: id, payment: vars?.payment ?? null } })); }
-    catch { setProviders([]); toast.error("Couldn't load providers."); }
+  const visibleResults = busy && !replacing ? null : results;
+  const unmatchedNeed = visibleResults?.[0] && vars?.need && !visibleResults.some((r) => needMatch(vars.need, r)?.matched)
+    ? needMatch(vars.need, visibleResults[0]) : null;
+  const savedAnswers = Object.entries(prefs ?? {}).filter(([, value]) => value != null && value !== "");
+  useEffect(() => {
+    setCard(visibleResults?.length ? { facility: myFacility, results: visibleResults, stage: vaStage, facilityUnknown, location: vars?.location ?? null } : null);
+  }, [visibleResults, myFacility, vaStage, facilityUnknown, vars?.location, setCard]);
+  useEffect(() => {
+    if (!focusResults.current || focused || busy || results === null) return;
+    const heading = resultsHeading.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView?.({ block: "start", behavior: "instant" });
+    focusResults.current = false;
+  }, [results, focused, busy]);
+  function clearCareDisplay() {
+    replacementViews.current?.disconnect();
+    setResults(null); setCard(null); setMyFacility(null); setVaGuide(false);
+    setTHelp(null); setOfficialResources([]); setVaStage(null); setSavedCheckNote(null);
   }
   const endRef = useRef<HTMLDivElement>(null);
   const hasRenderedMessages = useRef(false);
@@ -164,6 +173,7 @@ function Home() {
   }, [h, user?.id, reopenSearch]);
 
   function showResults(out: NavOut) {
+    focusResults.current = !out.crisis;
     replacementViews.current?.disconnect();
     setReplacementOffer([]);
     setSavedCheckNote(null);
@@ -248,7 +258,7 @@ function Home() {
       setCrisis(false); setMedical(false); setDanger(null);
     }
     const different = wantsDifferentOptions(text);
-    if (different) { setPending(null); setResults(null); }
+    if (different) { setPending(null); clearCareDisplay(); }
     if (replacementOffer.length && isClearYes(text)) { await findReplacements(next, "chat"); return; }
     if (replacementOffer.length && isClearNo(text)) {
       window.__lovableEvents?.track?.("project.care_replacement_consent", {
@@ -270,30 +280,31 @@ function Home() {
       setMessages([...next, { role: "assistant", content: "Okay, is there anything else I can help with? Just say \"show results\" whenever you're ready." }]);
       return;
     }
+    const waiting = pending;
+    setPending(null);
     setBusy(true);
     try {
       const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: different ? [...shownIds.current] : [] } });
       if (!user) updateGuestCounter(out.guestRemaining, out.guestResetAt);
       // Corrected their VA facility after seeing results: refresh the results right away, no extra question.
       const newFac = out.variables.va_facility;
-      const facilityFixed = results !== null && !out.needsMore && !out.crisis && !!newFac && newFac !== "unknown" && newFac !== vars?.va_facility;
+      const facilityFixed = results !== null && !out.needsMore && !out.crisis && !!newFac && newFac !== "unknown" && newFac !== vars?.va_facility && !careCriteriaChanged(vars, out.variables, true);
+      const changed = careCriteriaChanged(vars, out.variables);
       if (facilityFixed) {
         out.reply = out.reply.replace(/\s*I have some options ready\. Would you like to see your results now\?\s*$/, "").trim()
           + `\n\nI've updated your results with ${out.myFacility?.found ? out.myFacility.name : newFac} as your VA facility.`;
       }
       if (out.guestLimitReached) out.reply = guestLimitReply(out.guestResetAt);
       setMessages([...next, { role: "assistant", content: out.reply }]);
-      // Switched between VA and community: drop results of the other kind right away.
-      if (vars?.va_vs_community && out.variables.va_vs_community && vars.va_vs_community !== out.variables.va_vs_community) {
-        setResults(null); setVaGuide(false); setTHelp(null);
-      }
+      // A new search invalidates all old care output, including its printable card.
+      if (!facilityFixed && (changed || out.readyToShow || out.needsMore || out.crisis)) clearCareDisplay();
       setVars(out.variables);
       setCrisis(out.crisis); setMedical(!!out.medical); setDanger(out.danger);
       setNote(out.connectorError ?? out.aiNote);
       if (out.crisis) { showResults(out); window.scrollTo({ top: 0, behavior: "smooth" }); }
       else if (facilityFixed) showResults(out);
       // A question or side conversation keeps the results waiting instead of dropping them.
-      else setPending((prev) => (out.readyToShow ? out : out.needsMore || out.crisis ? null : prev));
+      else setPending(out.readyToShow ? out : changed || out.needsMore ? null : waiting);
       if (user && !privateMode) {
         await supabase.from("search_history").insert({
           user_id: user.id,
@@ -305,6 +316,7 @@ function Home() {
         });
       }
     } catch {
+      clearCareDisplay();
       setMessages([...next, { role: "assistant", content: "Sorry, something went wrong. Please try again." }]);
     } finally {
       setBusy(false);
@@ -346,29 +358,30 @@ function Home() {
         </div>
       )}
 
-      <section className="mx-auto max-w-7xl px-4 pt-8 pb-12 sm:px-6 lg:px-8 sm:pt-12 sm:pb-16">
-        <div className="grid items-start gap-8 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+      <section className="mx-auto max-w-7xl px-4 pt-5 pb-8 sm:px-6 lg:px-8 lg:pt-12 lg:pb-16">
+        <div className="grid items-start gap-4 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
           <div className="min-w-0">
-            <span className="inline-block rounded-full border-[3px] border-ink bg-skytint px-4 py-1.5 text-xs font-bold uppercase tracking-[0.12em]">Confidential · 24/7 · Free</span>
-            <h1 className="mt-5 font-display text-4xl font-bold leading-[0.95] sm:text-5xl md:text-6xl">
-              Tell us what you need.<br /><span className="text-coral">We'll find your care.</span>
+            <span className="hidden rounded-full border-[3px] border-ink bg-skytint px-4 py-1.5 text-xs font-bold uppercase lg:inline-block">Free care navigator</span>
+            <h1 className="mt-3 font-display text-3xl font-bold leading-tight lg:text-5xl">
+              <span className="lg:hidden">Find veteran care</span>
+              <span className="hidden lg:inline">Tell us what you need.<br /><span className="text-coral">We'll find your care.</span></span>
             </h1>
-            <p className="mt-5 max-w-md text-lg leading-relaxed text-ink/70">
-              Describe your situation in plain words. We turn it into a clear search, then show you real, source-linked options near you.
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-ink/75 lg:text-lg">
+              Find VA and community care with links to the sources. Searching here is free; care costs and eligibility vary.
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-7 hidden flex-wrap gap-3 lg:flex">
               <span className="rounded-full border-[3px] border-ink bg-minttint px-4 py-2 text-sm font-semibold">📍 Location &amp; distance</span>
               <span className="rounded-full border-[3px] border-ink bg-skytint px-4 py-2 text-sm font-semibold">💳 Insurance</span>
               <span className="rounded-full border-[3px] border-ink bg-plumtint px-4 py-2 text-sm font-semibold">🏥 VA vs community</span>
-              <span className="rounded-full border-[3px] border-ink bg-soft px-4 py-2 text-sm font-semibold">🔗 Provenance</span>
+              <span className="rounded-full border-[3px] border-ink bg-soft px-4 py-2 text-sm font-semibold">🔗 Sources</span>
             </div>
-            <p className="mt-8 max-w-md text-xs font-semibold text-ink/50">
+            <p className="mt-3 max-w-md text-xs font-semibold text-ink/75">
               VA Navigator helps you find care. It does not diagnose, treat, or decide eligibility.
             </p>
           </div>
 
           <div id="chat" className="min-w-0 rounded-[22px] border-[3px] border-ink bg-paper shadow-hard-lg sm:rounded-[30px] sm:shadow-[8px_8px_0_var(--ink)]">
-            <div className="flex items-center gap-3 border-b-[3px] border-ink px-4 py-4 sm:px-6">
+            <div className="flex items-center gap-3 border-b-[3px] border-ink px-4 py-3 sm:px-6">
               <span className="grid h-10 w-10 place-items-center rounded-full border-[3px] border-ink bg-coral text-lg font-bold text-paper">N</span>
               <div>
                 <div className="font-display text-lg font-bold leading-none">Navigator</div>
@@ -376,7 +389,20 @@ function Home() {
               </div>
             </div>
             {!user && <GuestSearchCounter />}
-            <div className="max-h-[min(420px,55dvh)] space-y-4 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6" aria-live="polite">
+            {savedAnswers.length > 0 && <details className="border-b-2 border-ink px-4 py-2 text-sm sm:px-6">
+              <summary className="min-h-11 cursor-pointer font-semibold">Using your saved answers — review or change</summary>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                {savedAnswers.map(([key, value]) => <div key={key} className="contents">
+                  <dt className="font-semibold">{VAR_LABELS.find((v) => v.key === key)?.label ?? VA_LABELS.find((v) => v.key === key)?.label ?? key}:</dt><dd>{String(value)}</dd>
+                </div>)}
+              </dl>
+              <p className="mt-2 text-xs">These fill unanswered parts of your search. A saved facility answer is not confirmation of registration or a directory match.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => { setInput("I'd like to change my search: "); setFocused(true); }}>Change this search</Button>
+                <Button asChild variant="link" className="h-auto min-h-11 whitespace-normal"><Link to="/account">Edit saved answers</Link></Button>
+              </div>
+            </details>}
+            <div className="max-h-[min(220px,30dvh)] space-y-4 overflow-y-auto px-4 py-4 sm:px-6 lg:max-h-[min(420px,55dvh)]" aria-live="polite">
               {messages.map((m, i) =>
                 m.role === "user" ? (
                   <div key={i} className="ml-auto max-w-[85%] rounded-[22px] rounded-br-md border-[3px] border-ink bg-sky px-4 py-3 text-[15px] font-medium text-paper shadow-hard">{m.content}</div>
@@ -395,7 +421,7 @@ function Home() {
                           ),
                         )}
                         {VA_LABELS.map(({ key, label }) => vars[key] ? (
-                          <span key={key} className="rounded-full border-2 border-ink bg-minttint px-3 py-1 text-xs font-bold">{label}: {String(vars[key])}</span>
+                          <span key={key} className="rounded-full border-2 border-ink bg-minttint px-3 py-1 text-xs font-bold">{key === "va_facility" && !(pending?.myFacility ?? myFacility)?.found ? "VA facility answer (not confirmed)" : label}: {String(vars[key])}</span>
                         ) : null)}
                       </div>
                     )}
@@ -403,7 +429,7 @@ function Home() {
                 ),
               )}
               {pending && !busy && (
-                <button type="button" onClick={reveal} className="rounded-full border-[3px] border-ink bg-sun px-4 py-2 text-sm font-bold shadow-hard">👀 Show my results</button>
+                <Button type="button" onClick={reveal} className="h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-4 py-2 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
               )}
               {busy && <div className="w-fit rounded-[22px] border-[3px] border-ink bg-soft px-4 py-3 text-sm font-semibold">Searching sources…</div>}
               <div ref={endRef} />
@@ -425,7 +451,7 @@ function Home() {
                 placeholder="Type your situation…"
                 className="min-w-0 cursor-text rounded-full border-[3px] border-ink bg-cream px-4 py-2.5 text-sm placeholder:text-ink/45 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky focus-visible:ring-offset-2"
               />
-               <button ref={sendRef} disabled={busy} className="shrink-0 rounded-full border-[3px] border-ink bg-mint px-4 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60 sm:px-5">Send →</button>
+               <Button ref={sendRef} disabled={busy} className="h-auto min-h-11 shrink-0 rounded-full border-[3px] border-ink bg-mint px-4 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60 sm:px-5">Send →</Button>
             </form>
             {user && (
               <label className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold sm:px-6">
@@ -444,13 +470,14 @@ function Home() {
       <section className="border-t-[3px] border-ink bg-soft">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-            <h2 className="min-w-0 font-display text-3xl font-bold sm:text-4xl">
-              {results === null ? "Your care options will appear here" : results.length ? `${results.length} care options, ranked for you` : "No matches yet"}
+            <h2 id="care-options-heading" ref={resultsHeading} tabIndex={-1} className="min-w-0 scroll-mt-40 font-display text-3xl font-bold sm:text-4xl">
+              {busy ? "Updating your care options…" : visibleResults === null ? pending ? "Your updated options are ready to view" : "Your care options will appear here" : visibleResults.length ? `${visibleResults.length} source-listed care options` : "No matches yet"}
             </h2>
             <div className="flex min-w-0 flex-wrap items-center gap-3 md:justify-end">
               {note && <span className="text-sm font-semibold text-ink/50">{note}</span>}
               {vars && (user ? (
-                <button
+                <Button
+                  disabled={busy}
                   onClick={async () => {
                     try {
                       const { urgency: _u, ...keep } = vars;
@@ -458,8 +485,8 @@ function Home() {
                       toast.success("Saved, we'll use these next time.");
                     } catch { toast.error("Couldn't save preferences."); }
                   }}
-                  className="rounded-full border-[3px] border-ink bg-sun px-4 py-1.5 text-sm font-bold shadow-hard"
-                >⭐ Save as my preferences</button>
+                  className="h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-4 py-1.5 text-sm font-bold text-ink shadow-hard"
+                >⭐ Save as my preferences</Button>
               ) : (
                 <Link to="/auth" className="rounded-full border-[3px] border-ink px-4 py-1.5 text-sm font-bold">Sign in to save preferences</Link>
               ))}
@@ -480,28 +507,37 @@ function Home() {
               }}>Not now</Button>
             </div>
           </div>}
-          {myFacility && (
+          {visibleResults && visibleResults.length > 0 && <>
+            <p className="mt-3 text-sm text-ink/75">Source checks do not confirm an appointment, a specific service or coverage. Confirm with the facility before you go.</p>
+            {unmatchedNeed && <p role="note" className="mt-4 border-l-4 border-ink bg-sun p-4 text-sm font-semibold">
+              None of these listings name {unmatchedNeed.label} in their official information. These are nearby source-listed options; call to ask whether they offer it.
+            </p>}
+            <div className="mt-5 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+              {visibleResults.map((r) => <CareResultCard key={r.id} result={r} need={vars?.need ?? null} location={vars?.location ?? null} messaging={messaging} observe={(element) => replacementViews.current?.observe(element)} />)}
+            </div>
+          </>}
+          {visibleResults && myFacility && (
             <section aria-label="Your VA facility" className="mt-8 rounded-[26px] border-[3px] border-ink bg-minttint p-5 shadow-hard-lg sm:p-7">
-              <p className="text-xs font-bold uppercase tracking-wide text-ink/60">Your VA facility</p>
+              <p className="text-xs font-bold uppercase tracking-wide text-ink/60">{myFacility.found ? "Your VA facility" : "Facility answer — not matched"}</p>
               <h3 className="mt-1 font-display text-2xl font-bold">{myFacility.name}</h3>
               {myFacility.found ? (
                 <div className="mt-2 space-y-1 text-sm">
                   {myFacility.address && <p>📍 {myFacility.address}</p>}
-                  {myFacility.phone && <p>📞 <a className="font-semibold underline" href={`tel:${myFacility.phone}`}>{myFacility.phone}</a></p>}
+                  {myFacility.phone && <CallLink phone={myFacility.phone} />}
                   {myFacility.hours && <p>🕒 {myFacility.hours} <span className="block text-xs text-ink/65">{HOURS_NOTICE}</span></p>}
                   {myFacility.url && <p><a className="font-bold underline" href={myFacility.url} target="_blank" rel="noreferrer">Official VA.gov page<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a></p>}
                 </div>
               ) : (
                 <p className="mt-2 text-sm text-ink/75">We couldn't match this name to a VA.gov listing near you, so we can't show its address or phone yet. Try the full name, or tell us the city it's in.</p>
               )}
-              <button
+              <Button
                 type="button"
                 onClick={() => { setInput("My VA facility is actually "); setFocused(true); }}
                 className="mt-4 rounded-full border-[3px] border-ink bg-paper px-4 py-1.5 text-sm font-bold shadow-hard"
-              >✏️ Not my facility? Change it</button>
+              >✏️ Not my facility? Change it</Button>
             </section>
           )}
-          {vaGuide && (
+          {visibleResults && vaGuide && (
             <section aria-label="VA care step-by-step guide" className="mt-8 rounded-[26px] border-[3px] border-ink bg-paper p-5 shadow-hard-lg sm:p-7">
               <h3 className="font-display text-2xl font-bold">🇺🇸 Your step-by-step guide to VA care</h3>
               <p className="mt-1 text-sm text-ink/65">{vaStage === "registered" ? "Since you're already a VA patient, we skipped the application steps. " : vaStage === "applied" ? "Since you've already applied, we skipped the application step. " : ""}Every step comes from official VA.gov pages. Tap a link to read the full details.</p>
@@ -526,15 +562,15 @@ function Home() {
               <p className="mt-4 text-xs font-semibold text-ink/55">Source: VA.gov, checked {new Date(VA_GUIDE_CHECKED + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</p>
             </section>
           )}
-          {results && results.length > 0 && <CareCard facility={myFacility} results={results} stage={vaStage} facilityUnknown={facilityUnknown} />}
-          {results && results.length > 0 && (
+          {visibleResults && visibleResults.length > 0 && <CareCard facility={myFacility} results={visibleResults} stage={vaStage} facilityUnknown={facilityUnknown} location={vars?.location ?? null} />}
+          {visibleResults && visibleResults.length > 0 && (
             <section aria-label="Appointment preparation" className="mt-8 rounded-[22px] border-[3px] border-ink bg-minttint p-5 shadow-hard">
               <p className="font-display text-xl font-bold">Would you like to see how to prepare for your appointment?</p>
               <p className="mt-1 text-sm text-ink/70">Facts from official VA.gov pages on eligibility, referrals and urgent care, checked against the live pages first.</p>
               <Link to="/appointment-prep" search={vaStage ? { stage: vaStage } : {}} className="mt-3 inline-flex rounded-full bg-navy px-5 py-2 text-sm font-semibold text-cream shadow-hard">Yes, show me</Link>
             </section>
           )}
-          {tHelp && (
+          {!busy && tHelp && (
             <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-5">
               <h2 className="font-display text-xl font-bold">Next steps for {tHelp.area}</h2>
               <p className="mt-1 text-sm text-ink/70">We couldn't find listed providers here yet. These official services serve the area:</p>
@@ -549,7 +585,7 @@ function Home() {
               </ul>
             </section>
           )}
-          {officialResources.length > 0 && (
+          {!busy && officialResources.length > 0 && (
             <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-5" aria-labelledby="official-res">
               <h2 id="official-res" className="font-display text-xl font-bold">Official resources for what you asked about</h2>
               <ul className="mt-3 space-y-2 text-sm">
@@ -563,94 +599,9 @@ function Home() {
               </ul>
             </section>
           )}
-          {results && results.length > 0 && vars?.need && needMatch(vars.need, results[0]!) && !results.some((r) => needMatch(vars.need, r)?.matched) && (
-            <p role="note" className="mt-6 rounded-2xl border-2 border-ink bg-sun p-4 text-sm font-semibold">
-              None of these listings name {needMatch(vars.need, results[0]!)!.label} in their official information. They are the closest verified options; call to ask whether they offer it.
-            </p>
-          )}
-          {results && results.length > 0 && (
-             <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-              {results.map((r) => (
-                <article key={r.id} ref={(element) => { if (element) replacementViews.current?.observe(element); }} data-care-option-key={`${r.source_name}|${r.id}`} className="flex flex-col rounded-[26px] border-[3px] border-ink bg-paper shadow-hard-lg">
-                  <div className="border-b-[3px] border-ink p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${KIND_TINT[r.kind] ?? "bg-plumtint"}`}>{r.kind}</span>
-                      <span className="flex flex-wrap justify-end gap-1">
-                        {r.freshness && <FreshnessBadge freshness={r.freshness} lastChecked={r.last_checked} />}
-                        <span className={`rounded-full border-2 border-ink px-2 py-0.5 text-[10px] font-bold uppercase ${r.verified ? "bg-minttint" : "bg-soft"}`}>
-                          {r.verified ? "Verified" : "Unverified"}
-                        </span>
-                      </span>
-                    </div>
-                    <h3 className="mt-3 font-display text-xl font-bold leading-tight">{r.name}</h3>
-                  </div>
-                  <div className="flex-1 space-y-2 p-5 text-sm font-medium text-ink/75">
-                    {r.reopenCheck && <p className={`border-2 border-ink px-3 py-2 text-xs font-bold ${r.reopenCheck.status === "confirmed" ? "bg-minttint" : "bg-sun"}`}>
-                      {r.reopenCheck.status === "confirmed" ? "Listing confirmed in its official source" : r.reopenCheck.reason === "certificate" ? "Removed: this provider's website security certificate couldn't be verified. Search again for current options." : r.reopenCheck.status === "unavailable" ? "No longer available in the enabled directory, or its official page is missing. Search again for current options." : "Could not confirm this listing right now. Call before relying on it."}
-                      {" · "}{r.reopenCheck.link === "working" ? "Official link works" : r.reopenCheck.link === "broken" ? "Official link is broken" : "Link not confirmed"}
-                      {" · Checked "}{fmtDay(r.reopenCheck.checkedAt.slice(0, 10))}
-                    </p>}
-                    <p>📍 {r.city}, {r.state}{r.distance_miles != null && <strong> · {r.geo_estimated ? "about " : ""}{r.distance_miles.toFixed(1)} miles away{r.geo_estimated ? " (est.)" : ""}</strong>} · {r.formats.join(" & ")}</p>
-                    {!r.reopenCheck && r.review !== undefined && r.freshness === "saved" && (
-                      <p className={`rounded-xl border-2 border-ink px-2 py-1 text-xs font-bold ${r.review ? "bg-sun" : "bg-minttint"}`}>
-                        Last verified on {verifiedSourceLabel(r)}: {fmtDay(r.last_checked)} · {r.review === "page_missing" ? "⚠️ VA.gov page needs review, call to confirm" : r.review === "contact_changed" ? "⚠️ Contact details recently changed on VA.gov, review" : "✅ Page and contact details verified"}
-                      </p>
-                    )}
-                    <p>🩺 {r.needs.join(", ")} · {r.care_types.join(", ")}</p>
-                    {(() => { const m = needMatch(vars?.need, r); return m ? (
-                      <p className={`rounded-xl border-2 border-ink px-2 py-1 text-xs font-bold ${m.matched ? "bg-minttint" : "bg-soft"}`}>
-                        {m.matched ? `Matches your need: ${m.label} (named in this listing)` : `Not listed for ${m.label} — call or check the official page to ask`}
-                      </p>) : null; })()}
-                    {messaging && (() => { const c = contactMethods(r); return (
-                      <p className="rounded-xl border-2 border-ink bg-soft px-2 py-1 text-xs font-bold">
-                        Ways to reach them (confirmed): {c.confirmed.length ? c.confirmed.join(" · ") : "none on file"}. <span className="font-normal">{c.note}</span>
-                      </p>); })()}
-                    <p>💳 {r.payment.length ? r.payment.join(", ") : "Insurance not listed by the source"}</p>
-                    {r.veteran_focus && <p>🎖️ Veteran-experienced (per source)</p>}
-                    {r.bio && <p className="text-ink/65">📝 {r.bio}</p>}
-                    {r.phone && <p>📞 <a className="underline" href={`tel:${r.phone}`}>{r.phone}</a></p>}
-                    {r.hours && <p>🕒 {r.hours} <span className="block text-xs text-ink/65">{HOURS_NOTICE}</span></p>}
-                  </div>
-                  {r.payment.length === 0 && (
-                    <div className="border-t-[3px] border-ink bg-sun/20 p-5 text-sm">
-                      <p className="font-bold">✅ How to confirm your insurance</p>
-                      <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink/80">
-                        <li>Call {r.phone ? <a className="font-bold underline" href={`tel:${r.phone}`}>{r.phone}</a> : "the office"} and ask: “Are you in-network for my plan?” Have your member ID ready.</li>
-                        <li>Call the member-services number on the back of your insurance card, or use your plan’s online provider search.</li>
-                        <li>TRICARE: check <a className="font-bold underline" href="https://tricare.mil/FindDoctor" target="_blank" rel="noreferrer">tricare.mil/FindDoctor</a>. VA Community Care: ask the VA to confirm the provider is in the network.</li>
-                      </ol>
-                      {r.source_url.includes("npiregistry") && (
-                        <a className="mt-3 block rounded-full border-[3px] border-ink bg-paper px-4 py-2 text-center text-xs font-bold shadow-hard" target="_blank" rel="noreferrer"
-                          href={`https://www.google.com/search?q=${encodeURIComponent(`${r.name} ${r.city ?? ""} ${r.state ?? ""} insurance accepted`)}`}>
-                          🔎 Look up this clinician’s practice<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
-                        </a>
-                      )}
-                    </div>
-                  )}
-                  <div className="border-t-[3px] border-ink p-5">
-                    {r.reopenCheck?.status === "unavailable" ? <p className="text-sm font-bold">This saved option is unavailable. Ask the chat for fresh matches.</p> : <div className="space-y-3">
-                      {!isVaKind(r.kind) && (communityHomepage(r) ? <a href={communityHomepage(r) ?? undefined} target="_blank" rel="noopener noreferrer" className="block rounded-full border-[3px] border-ink bg-paper px-4 py-2.5 text-center text-sm font-bold shadow-hard">Visit provider website<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a> : <p className="text-xs text-ink/65">Provider website not listed by the source.{r.phone ? " Call the office for its website." : ""}</p>)}
-                      {!isVaKind(r.kind) && r.homepageCheck && <p className={`rounded-lg border-2 border-ink px-3 py-2 text-xs font-semibold ${r.homepageCheck.status === "working" ? "bg-minttint" : "bg-sun"}`}>
-                        {r.homepageCheck.status === "working" ? "✓ Provider website works" : r.homepageCheck.status === "unavailable" ? "⚠ Provider website unavailable. Call the office; this does not mean care is unavailable." : r.homepageCheck.status === "unexpected_redirect" ? `⚠ Unexpected website redirect${r.homepageCheck.redirectedTo ? ` to ${r.homepageCheck.redirectedTo}` : ""}. Confirm the website with the office before using it.` : "Website could not be confirmed (it may block automated checks). Call the office to confirm."}
-                        <span className="mt-1 block">Website checked: {new Date(r.homepageCheck.checkedAt).toLocaleString()}</span>
-                      </p>}
-                      {sourceLinkFor(r) ? <a href={sourceLinkFor(r)!} target="_blank" rel="noopener noreferrer" className="block rounded-full bg-navy px-4 py-2.5 text-center text-sm font-bold text-cream shadow-hard">View original source<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a> : <p className="text-center text-xs font-semibold text-ink/65">No source link available for this listing.</p>}
-                    </div>}
-                    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px] font-semibold text-ink/60">
-                      <dt>Verified by:</dt><dd className="text-ink">{r.source_name}</dd>
-                      {r.care_checked_at && r.care_checked_at.slice(0, 10) > r.last_checked ? <>
-                        <dt>Last checked:</dt><dd className="text-ink">{fmtDay(r.care_checked_at.slice(0, 10))}{r.care_check_status !== "listed" && " (not confirmed, call to confirm)"}</dd>
-                        <dt>Last confirmed:</dt><dd className="text-ink">{fmtDay(r.last_checked)}</dd>
-                      </> : <><dt>Last checked:</dt><dd className="text-ink">{fmtDay(r.last_checked)}</dd></>}
-                    </dl>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-          {results && results.length > 0 && (
+          {visibleResults && visibleResults.length > 0 && (
             <ProviderMatcher
-              candidates={results}
+              candidates={visibleResults}
               payment={vars?.payment ?? null}
             />
           )}
@@ -666,7 +617,7 @@ function Home() {
           >
             <label id="msg-big-title" htmlFor="msg-big" className="font-display text-xl font-bold sm:text-2xl">Tell us what's going on</label>
             {!user && <GuestSearchCounter />}
-            <p className="mt-1 text-sm text-ink/60">Where you are, what you need, how you'd like to be seen. Press Enter to send, Shift+Enter for a new line, Esc to close.</p>
+            <p className="mt-1 text-sm text-ink/60">Where you are, what you need, and how you'd like to be seen.</p>
             <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
               {messages.slice(-6).map((m, i) => (
                 <p key={i} className={m.role === "user" ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-ink px-4 py-2 text-sm text-paper" : "w-fit max-w-[85%] text-sm text-ink"}>{m.content}</p>
@@ -688,10 +639,10 @@ function Home() {
             />
             <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:justify-end">
               {pending && !busy && (
-                <button type="button" onClick={reveal} className="col-span-2 rounded-full border-[3px] border-ink bg-sun px-5 py-2.5 text-sm font-bold shadow-hard">👀 Show my results</button>
+                <Button type="button" onClick={reveal} className="col-span-2 h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-5 py-2.5 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
               )}
-              <button type="button" onClick={() => setFocused(false)} className="rounded-full border-[3px] border-ink px-5 py-2.5 text-sm font-bold">Close</button>
-              <button disabled={busy || !input.trim()} className="rounded-full border-[3px] border-ink bg-mint px-6 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60">Send →</button>
+              <Button type="button" variant="outline" onClick={() => setFocused(false)} className="h-auto min-h-11 rounded-full border-[3px] border-ink px-5 py-2.5 text-sm font-bold">Close</Button>
+              <Button disabled={busy || !input.trim()} className="h-auto min-h-11 rounded-full border-[3px] border-ink bg-mint px-6 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60">Send →</Button>
             </div>
           </form>
         </div>
@@ -707,19 +658,6 @@ function Home() {
 }
 
 const fmtDay = (d: string) => new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-/** Days since a listing was last verified (date-only or ISO string). */
-function ageDays(d: string) { return Math.floor((Date.now() - new Date(d.length === 10 ? d + "T12:00:00" : d).getTime()) / 86400000); }
-
-function FreshnessBadge({ freshness, lastChecked }: { freshness: "live" | "saved"; lastChecked: string }) {
-  if (freshness === "live") return <span className="rounded-full border-2 border-ink bg-minttint px-2 py-0.5 text-[10px] font-bold uppercase">Live · checked today</span>;
-  const old = ageDays(lastChecked) > 7;
-  return (
-    <span className={`rounded-full border-2 border-ink px-2 py-0.5 text-[10px] font-bold uppercase ${old ? "bg-sun" : "bg-soft"}`}>
-      {old ? "May be out of date" : "Saved"} · {fmtDay(lastChecked)}
-    </span>
-  );
-}
-
 function VaAvailability({ status, checkedAt, location, vaResults }: { status: VaStatus; checkedAt: string | null; location: string | null; vaResults: CareResult[] }) {
   const live = vaResults.filter((r) => r.freshness === "live").length;
   const saved = vaResults.filter((r) => r.freshness === "saved");

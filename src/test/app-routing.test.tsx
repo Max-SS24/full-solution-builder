@@ -15,6 +15,7 @@ const fixtures = vi.hoisted(() => ({
   resetPasswordForEmail: vi.fn(),
   reopenCareSearch: vi.fn(),
   navigate: vi.fn(),
+  savedPrefs: {} as Record<string, string | number | null>,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -82,6 +83,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   fixtures.signedIn = true;
+  fixtures.savedPrefs = {};
   fixtures.getUser.mockImplementation(async () => ({ data: { user: fixtures.signedIn ? fixtures.user : null }, error: null }));
   fixtures.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
   fixtures.reopenCareSearch.mockResolvedValue({
@@ -101,7 +103,7 @@ beforeEach(() => {
   });
   fixtures.from.mockImplementation((table: string) => {
     const rows: Record<string, unknown> = {
-      user_preferences: { prefs: {} }, search_history: [{
+      user_preferences: { prefs: fixtures.savedPrefs }, search_history: [{
         id: "smoke-history", question: "Test search", reply: "Test answer", results: [],
         created_at: "2026-11-10T00:00:00Z",
       }],
@@ -448,6 +450,68 @@ describe("Turn-scoped medical safety", () => {
     expect(fixtures.navigate).toHaveBeenCalledTimes(2);
     await act(async () => { finish?.({ ...emergency, reply: "We can continue.", crisis: false, medical: false, readyToShow: true }); });
     expect(alert()).toBeUndefined();
+  });
+});
+
+describe("Mobile search continuity", () => {
+  const variables = { location: "Atlanta, GA", need: "anxiety", care_format: "in-person", va_vs_community: "community" };
+  const oldClinic = { id: "old-clinic", name: "Earlier clinic", kind: "Private practice", city: "Atlanta", state: "GA", needs: ["anxiety"], care_types: ["therapy"], formats: ["in-person"], payment: ["self-pay"], veteran_focus: true, phone: "404-297-1540, ext. 313737", source_url: "https://findtreatment.gov/locator", source_name: "FindTreatment.gov", verified: true, last_checked: "2026-12-04", distance_miles: 1.2 };
+  const response = { reply: "Updated options ready.", crisis: false, medical: false, danger: null, variables, results: [{ ...oldClinic, id: "new-clinic", name: "Phone clinic", formats: ["phone"] }], readyToShow: true, needsMore: false, vaGuide: false, officialResources: [] };
+  async function openOldSearch() {
+    localStorage.setItem("van_private", "1");
+    fixtures.reopenCareSearch.mockResolvedValueOnce({ messages: [{ role: "assistant", content: "Saved conversation restored." }], variables, results: [oldClinic], shownIds: [oldClinic.id] });
+    const router = await renderAt("/?h=smoke-history");
+    await screen.findByText(/Saved care options checked again/);
+    await screen.findByRole("article");
+    return router;
+  }
+  async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.click(screen.getByRole("textbox", { name: "Describe your situation" }));
+    await user.type(screen.getByRole("textbox", { name: "Tell us what's going on" }), `${text}{Enter}`);
+  }
+  it("withholds earlier options and their Care Card during a refinement and until fresh consent", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    fixtures.navigate.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const user = userEvent.setup();
+    await openOldSearch();
+    await send(user, "Actually, phone appointments only.");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Your care card" })).not.toBeInTheDocument();
+    await act(async () => { finish?.({ ...response, variables: { ...variables, care_format: "phone" } }); });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show my results" }));
+    expect(within(screen.getByRole("article")).getByRole("heading", { name: "Phone clinic" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Earlier clinic" })).not.toBeInTheDocument();
+    expect(document.activeElement?.id).toBe("care-options-heading");
+  });
+  it("clears shared printable care data so appointment prep cannot use an earlier search", async () => {
+    fixtures.navigate.mockResolvedValueOnce({ ...response, variables: { ...variables, care_format: "phone" } });
+    const user = userEvent.setup();
+    const router = await openOldSearch();
+    await send(user, "Actually, phone appointments only.");
+    await waitFor(() => expect(screen.queryByText("Thinking…")).not.toBeInTheDocument());
+    await user.keyboard("{Escape}");
+    await act(async () => { await router.navigate({ to: "/appointment-prep" }); });
+    expect(screen.getByRole("region", { name: "Your care card" })).not.toHaveTextContent("Earlier clinic");
+  });
+  it("preserves current results after a side question with unchanged criteria", async () => {
+    fixtures.navigate.mockResolvedValueOnce({ ...response, results: [], readyToShow: false, reply: "You can ask the office about hours." });
+    const user = userEvent.setup();
+    await openOldSearch();
+    await send(user, "What should I ask when I call?");
+    await waitFor(() => expect(screen.queryByText("Thinking…")).not.toBeInTheDocument());
+    expect(within(screen.getByRole("article")).getByRole("heading", { name: "Earlier clinic" })).toBeVisible();
+  });
+  it("offers an inline review of the actual account answers without changing them", async () => {
+    fixtures.savedPrefs = { location: "Decatur, GA", va_facility: "decatur, ga" };
+    const user = userEvent.setup();
+    await renderAt("/");
+    await user.click(await screen.findByText("Using your saved answers — review or change"));
+    expect(screen.getByText("decatur, ga", { exact: true })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Change this search" }));
+    expect(screen.getByRole("textbox", { name: "Tell us what's going on" })).toHaveValue("I'd like to change my search: ");
+    expect(fixtures.savedPrefs).toEqual({ location: "Decatur, GA", va_facility: "decatur, ga" });
   });
 });
 

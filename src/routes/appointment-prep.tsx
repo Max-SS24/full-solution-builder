@@ -33,7 +33,7 @@ function PrepPage() {
       <main id="main" className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <h1 className="font-display text-3xl font-bold sm:text-4xl">Prepare for your appointment</h1>
         <p className="mt-2 max-w-2xl text-ink/75">Here are the facts we found on official VA.gov pages and what they suggest. Each one is checked against the live page before it's shown.</p>
-        <CareCard facility={card?.facility ?? null} results={card?.results ?? []} stage={currentStage} facilityUnknown={card?.facilityUnknown ?? false} />
+        <CareCard facility={card?.facility ?? null} results={card?.results ?? []} stage={currentStage} facilityUnknown={card?.facilityUnknown ?? false} location={card?.location ?? null} />
         {!card && <p className="mt-2 text-sm text-muted-foreground">No matched facilities yet. <Link to="/" className="font-semibold underline">Find care</Link> to include facility contacts in your card.</p>}
         <div className="mt-6"><AppointmentPrep stage={currentStage} /></div>
       </main>

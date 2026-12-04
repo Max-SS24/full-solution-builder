@@ -11,6 +11,8 @@ import { PREP_DISCLAIMER, applyChecks, factsFor, type PrepCheck } from "@/lib/ap
 import { cardAddress, cardStatus } from "@/lib/care-card";
 import { deliverFile } from "@/lib/download-file";
 import { EMPTY_MINE, MINE_LABEL, hasMine, loadMine, saveMine, type MyCardDetails } from "@/lib/care-card-mine";
+import { CallLink } from "@/components/CallLink";
+import { careDistance } from "@/lib/care-display";
 
 type Facility = { name: string; address: string | null; phone: string | null; url: string | null; hours?: string | null; found: boolean } | null;
 const day = (d: string) => {
@@ -18,8 +20,9 @@ const day = (d: string) => {
   return Number.isNaN(date.getTime()) ? "Not confirmed" : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 };
 
-export function CareCard({ facility, results, stage }: {
+export function CareCard({ facility, results, stage, location }: {
   facility: Facility; results: CareResult[]; stage: VaStage | null; facilityUnknown: boolean;
+  location?: string | null;
 }) {
   const verify = useServerFn(verifyPrepFacts);
   const [checks, setChecks] = useState<PrepCheck[]>([]);
@@ -107,7 +110,7 @@ export function CareCard({ facility, results, stage }: {
             <h4 className="font-bold">Your VA facility: {facility.name}</h4>
             {facility.found ? <>
               <p>{facility.address ?? "Street address not supplied"}</p>
-              <p>Phone: {facility.phone ? <a href={`tel:${facility.phone}`} className="underline">{facility.phone}</a> : "Not supplied"}</p>
+              <p>Phone: {facility.phone ? <CallLink phone={facility.phone} compact /> : "Not supplied"}</p>
               <p>Hours: {facility.hours ?? "Not supplied — contact the facility"}</p>
               {facility.url && <a href={facility.url} className="block break-all text-xs underline">{facility.url}</a>}
             </> : <p>Facility not matched to an official listing; address and phone unconfirmed.</p>}
@@ -129,9 +132,10 @@ export function CareCard({ facility, results, stage }: {
             <ul className="mt-1 space-y-2">
               {top.map((r) => (
                 <li key={r.id} className="break-inside-avoid">
-                  <p className="font-semibold">{r.name}{r.distance_miles != null ? ` · ${r.geo_estimated ? "about " : ""}${r.distance_miles.toFixed(1)} straight-line mi` : ""}</p>
+                  <p className="font-semibold">{r.name}</p>
+                  {careDistance(r.distance_miles, location, r.geo_estimated) && <p className="text-xs">{careDistance(r.distance_miles, location, r.geo_estimated)}</p>}
                   <p>{cardAddress(r) ?? ([r.city, r.state].filter(Boolean).join(", ") || "Street address not supplied")}</p>
-                  <p>Phone: {r.phone ? <a href={`tel:${r.phone}`} className="underline">{r.phone}</a> : "Not supplied"} · Hours: {r.hours ?? "Not supplied"}</p>
+                  <p>Phone: {r.phone ? <CallLink phone={r.phone} compact /> : "Not supplied"} · Hours: {r.hours ?? "Not supplied"}</p>
                   <p className="text-xs">{cardStatus(r)} · Last check: {day(r.last_checked)}</p>
                   <a href={r.source_url} className="block break-all text-xs underline">Source: {r.source_url}</a>
                   {r.provider_website && <a href={r.provider_website} className="block break-all text-xs underline">Provider: {r.provider_website}</a>}
@@ -141,6 +145,7 @@ export function CareCard({ facility, results, stage }: {
           </section>
         )}
         <p className="mt-2 text-xs font-semibold">{HOURS_NOTICE}</p>
+        <p className="mt-2 text-xs">Source checks do not confirm appointments, specific services, coverage or VA authorization. Confirm with the facility before relying on these options.</p>
         <section className="mt-3">
           <h4 className="font-bold">If you seek VA-authorized community care · VA.gov findings</h4>
           {steps.length ? <ol className="mt-1 list-decimal space-y-2 pl-5">
