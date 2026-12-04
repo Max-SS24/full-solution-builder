@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Add admin local SOCKS5 check downloads, proxy-only Python/OpenSSH/curl runner, five-second owned-tunnel shutdown, and explicit report/manual-validation review; 100 focused/regression checks pass and signed-in desktop/mobile downloads/import verified without modifying providers.
+- [ ] Verify actual SSH/SOCKS5 provider checks using an administrator-supplied SSH server (not yet supplied); no home-IP provider traffic permitted.
 - [x] Scope different-options exclusions to the current request; 71 automated checks and a five-turn signed-in live journey pass (telehealth refinements restore eligibility; later alternatives still exclude cumulative shown IDs).
 - [x] Exclude all previously shown options from different-options searches, recalculate reopened needs, and clear turn-specific emergency banners; all four signed-in journeys, stale PTSD/anxiety fixtures, and 356 automated tests pass.
 - [x] Fix guest facility answers after rejected candidates or an empty nearby lookup; 18 focused tests and all four live retry-to-results journeys pass.
