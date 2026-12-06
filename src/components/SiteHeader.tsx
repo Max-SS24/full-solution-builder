@@ -18,6 +18,7 @@ function NavLinks({ item, onPick }: { item: string; onPick?: () => void }) {
       <Link to="/appointment-prep" onClick={onPick} className={item}>Appointment prep</Link>
       <Link to="/helpful-links" onClick={onPick} className={item}>Helpful links</Link>
       <Link to="/security" onClick={onPick} className={item}>Privacy & security</Link>
+      <Link to="/feedback" onClick={onPick} className={item}>Feedback</Link>
       {isAdmin && <Link to="/admin" onClick={onPick} className={`${item} bg-sun`}>Admin{alerts > 0 && <span className="ml-2 rounded-full bg-coral px-2 text-xs font-bold text-ink" aria-label={`${alerts} accessibility ${alerts === 1 ? "alert" : "alerts"}`}>{alerts}</span>}</Link>}
       {user && <Link to="/history" onClick={onPick} className={item}>History</Link>}
       {user

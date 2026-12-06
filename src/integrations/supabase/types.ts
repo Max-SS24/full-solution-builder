@@ -26,8 +26,9 @@ export type Database = {
           ran_at: string
           ran_by: string | null
           resolved_by_run: string | null
-          results: Json
+          results: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
@@ -39,7 +40,7 @@ export type Database = {
           ran_at?: string
           ran_by?: string | null
           resolved_by_run?: string | null
-          results?: Json
+          results?: NonNullable<Json>
         }
         Update: {
           acknowledged_at?: string | null
@@ -52,7 +53,7 @@ export type Database = {
           ran_at?: string
           ran_by?: string | null
           resolved_by_run?: string | null
-          results?: Json
+          results?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -71,6 +72,7 @@ export type Database = {
           provider: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: number
           model?: string | null
@@ -96,6 +98,7 @@ export type Database = {
           resolved_at: string | null
           source_url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           details?: string
@@ -124,17 +127,18 @@ export type Database = {
           actor_email: string | null
           actor_id: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           entity: string
           entity_id: string | null
           id: number
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email?: string | null
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           entity: string
           entity_id?: string | null
           id?: never
@@ -144,7 +148,7 @@ export type Database = {
           actor_email?: string | null
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           entity?: string
           entity_id?: string | null
           id?: never
@@ -185,6 +189,7 @@ export type Database = {
           veteran_focus: boolean
           website: string
         }
+        ComputedFields: never
         Insert: {
           bio?: string | null
           care_check?: Json | null
@@ -273,6 +278,7 @@ export type Database = {
           resource_id: string
           source_url: string
         }
+        ComputedFields: never
         Insert: {
           bio?: string | null
           credentials?: string | null
@@ -323,6 +329,7 @@ export type Database = {
           verified: boolean
           veteran_focus: boolean
         }
+        ComputedFields: never
         Insert: {
           care_types?: string[]
           city?: string | null
@@ -380,6 +387,7 @@ export type Database = {
           recovered_at: string
           state: string | null
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
@@ -437,6 +445,7 @@ export type Database = {
           state: string | null
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           auto_resolved_at?: string | null
           auto_resolved_note?: string | null
@@ -503,6 +512,7 @@ export type Database = {
           updated_at: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           connector?: string | null
@@ -527,6 +537,46 @@ export type Database = {
         }
         Relationships: []
       }
+      feedback: {
+        Row: {
+          admin_note: string
+          created_at: string
+          id: string
+          kind: string
+          message: string
+          page: string | null
+          sender_hash: string | null
+          status: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string
+          created_at?: string
+          id?: string
+          kind: string
+          message: string
+          page?: string | null
+          sender_hash?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          admin_note?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          message?: string
+          page?: string | null
+          sender_hash?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       guest_usage: {
         Row: {
           count: number
@@ -534,6 +584,7 @@ export type Database = {
           updated_at: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           key: string
@@ -555,6 +606,7 @@ export type Database = {
           ok: boolean
           url: string
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string
           http_status?: number | null
@@ -579,6 +631,7 @@ export type Database = {
           id: string
           note: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email?: string | null
@@ -613,6 +666,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -632,6 +686,7 @@ export type Database = {
           success: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -654,6 +709,7 @@ export type Database = {
           used_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           code_hash: string
           created_at?: string
@@ -677,6 +733,7 @@ export type Database = {
           kind: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -697,6 +754,7 @@ export type Database = {
           session_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cleared_at?: string
           session_id: string
@@ -717,6 +775,7 @@ export type Database = {
           ok: boolean
           source_url: string
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string
           fact_id: string
@@ -737,48 +796,50 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          messages: Json
+          messages: NonNullable<Json>
           question: string
           reply: string
-          results: Json
+          results: NonNullable<Json>
           user_id: string
-          variables: Json
+          variables: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           question: string
           reply: string
-          results?: Json
+          results?: NonNullable<Json>
           user_id: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Update: {
           created_at?: string
           id?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           question?: string
           reply?: string
-          results?: Json
+          results?: NonNullable<Json>
           user_id?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Relationships: []
       }
       user_preferences: {
         Row: {
-          prefs: Json
+          prefs: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          prefs?: Json
+          prefs?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
-          prefs?: Json
+          prefs?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -790,6 +851,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -808,6 +870,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           email_mfa?: boolean
           updated_at?: string
@@ -827,8 +890,14 @@ export type Database = {
     Functions: {
       a11y_run_covers: {
         Args: {
-          _failure: Database["public"]["Tables"]["a11y_audit_runs"]["Row"]
-          _pass: Database["public"]["Tables"]["a11y_audit_runs"]["Row"]
+          _failure: Omit<
+            Database["public"]["Tables"]["a11y_audit_runs"]["Row"],
+            Database["public"]["Tables"]["a11y_audit_runs"]["ComputedFields"]
+          >
+          _pass: Omit<
+            Database["public"]["Tables"]["a11y_audit_runs"]["Row"],
+            Database["public"]["Tables"]["a11y_audit_runs"]["ComputedFields"]
+          >
         }
         Returns: boolean
       }
@@ -838,19 +907,25 @@ export type Database = {
         Returns: undefined
       }
       admin_analytics:
-        | { Args: never; Returns: Json }
+        | { Args: Record<PropertyKey, never>; Returns: Json }
         | { Args: { _from: string; _to: string }; Returns: Json }
       cert_unverified: { Args: { _c: Json }; Returns: boolean }
-      claim_first_admin: { Args: never; Returns: boolean }
+      claim_first_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       community_newer_pass: {
         Args: {
-          _h: Database["public"]["Tables"]["community_check_history"]["Row"]
-          _o: Database["public"]["Tables"]["care_options"]["Row"]
+          _h: Omit<
+            Database["public"]["Tables"]["community_check_history"]["Row"],
+            Database["public"]["Tables"]["community_check_history"]["ComputedFields"]
+          >
+          _o: Omit<
+            Database["public"]["Tables"]["care_options"]["Row"],
+            Database["public"]["Tables"]["care_options"]["ComputedFields"]
+          >
         }
         Returns: string
       }
       get_ai_settings: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           model: string
           provider: string
@@ -858,7 +933,7 @@ export type Database = {
       }
       grant_admin: { Args: { _email: string }; Returns: string }
       guest_reset_at: { Args: { _key: string }; Returns: string }
-      has_mfa_cleared: { Args: never; Returns: boolean }
+      has_mfa_cleared: { Args: Record<PropertyKey, never>; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -866,9 +941,9 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       list_admins: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           email: string
           granted: boolean
@@ -877,10 +952,14 @@ export type Database = {
       }
       log_password_reset: { Args: { _email: string }; Returns: string }
       log_validation_run: { Args: { _details: Json }; Returns: undefined }
-      recovery_activity: { Args: never; Returns: Json }
+      recovery_activity: { Args: Record<PropertyKey, never>; Returns: Json }
       revoke_admin: { Args: { _user_id: string }; Returns: undefined }
       set_manual_validation: {
         Args: { _check_id: string; _note?: string; _validated: boolean }
+        Returns: undefined
+      }
+      update_feedback: {
+        Args: { _id: string; _note: string; _status: string }
         Returns: undefined
       }
       use_guest_result: {

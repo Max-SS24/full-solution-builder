@@ -9,6 +9,7 @@ import { GuidanceSources } from "@/components/GuidanceSources";
 import { GuidanceReports } from "@/components/GuidanceReports";
 import { A11yDiagnostics } from "@/components/A11yDiagnostics";
 import { A11yAlert } from "@/components/A11yAlert";
+import { FeedbackInbox, useNewFeedbackCount } from "@/components/FeedbackInbox";
 import { CertificateRecoveryAlert } from "@/components/CertificateRecoveryAlert";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
@@ -57,7 +58,8 @@ function Admin() {
   });
   const [weeklyFocus, setWeeklyFocus] = useState(0);
   const [a11yFocus, setA11yFocus] = useState(0);
-  const [tab, setTab] = useState<"analytics" | "weekly" | "options" | "sources" | "admins" | "ai" | "audit">("analytics");
+  const [tab, setTab] = useState<"analytics" | "weekly" | "options" | "sources" | "admins" | "ai" | "audit" | "feedback">("analytics");
+  const newFeedback = useNewFeedbackCount(isAdmin.data === true).data ?? 0;
   const [form, setForm] = useState({ name: "", url: "", category: "community", description: "" });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["sources"] });
@@ -144,12 +146,13 @@ function Admin() {
             <CertificateRecoveryAlert onOpen={() => { setTab("weekly"); setWeeklyFocus((n) => n + 1); }} />
             <A11yAlert onOpen={() => { setTab("weekly"); setA11yFocus((n) => n + 1); }} />
             <div role="tablist" className="mt-6 flex gap-2 overflow-x-auto pb-1">
-              {([["analytics", "Analytics"], ["weekly", "Weekly checks"], ["options", "Care options"], ["sources", "Sources"], ["admins", "Admins"], ["ai", "AI service"], ["audit", "Audit log"]] as const).map(([k, l]) => (
+              {([["analytics", "Analytics"], ["weekly", "Weekly checks"], ["options", "Care options"], ["sources", "Sources"], ["admins", "Admins"], ["ai", "AI service"], ["audit", "Audit log"], ["feedback", "Feedback"]] as const).map(([k, l]) => (
                 <Button variant="outline" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                  className={`shrink-0 rounded-full border-[3px] border-ink px-4 py-1.5 text-sm font-bold ${tab === k ? "bg-sun shadow-hard" : "bg-paper"}`}>{l}</Button>
+                  className={`shrink-0 rounded-full border-[3px] border-ink px-4 py-1.5 text-sm font-bold ${tab === k ? "bg-sun shadow-hard" : "bg-paper"}`}>{l}{k === "feedback" && newFeedback > 0 && <span className="ml-2 rounded-full bg-coral px-2 text-xs font-bold text-ink" aria-label={`${newFeedback} new`}>{newFeedback}</span>}</Button>
               ))}
             </div>
             {tab === "analytics" && <Analytics />}
+            {tab === "feedback" && <FeedbackInbox />}
             {tab === "weekly" && <><WeeklyChecks focusSignal={weeklyFocus} /><GuidanceSources /><GuidanceReports /><A11yDiagnostics focusSignal={a11yFocus} /></>}
             {tab === "options" && <CareOptions />}
             {tab === "sources" && <>

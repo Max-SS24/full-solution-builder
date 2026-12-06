@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AccessibilityRouteImport } from './routes/accessibility'
 import { Route as AppointmentPrepRouteImport } from './routes/appointment-prep'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as HelpfulLinksRouteImport } from './routes/helpful-links'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as QuestionnaireRouteImport } from './routes/questionnaire'
@@ -48,6 +49,11 @@ const AppointmentPrepRoute = AppointmentPrepRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedbackRoute = FeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HelpfulLinksRoute = HelpfulLinksRouteImport.update({
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/accessibility': typeof AccessibilityRoute
   '/appointment-prep': typeof AppointmentPrepRoute
   '/auth': typeof AuthRoute
+  '/feedback': typeof FeedbackRoute
   '/helpful-links': typeof HelpfulLinksRoute
   '/privacy': typeof PrivacyRoute
   '/questionnaire': typeof QuestionnaireRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/accessibility': typeof AccessibilityRoute
   '/appointment-prep': typeof AppointmentPrepRoute
   '/auth': typeof AuthRoute
+  '/feedback': typeof FeedbackRoute
   '/helpful-links': typeof HelpfulLinksRoute
   '/privacy': typeof PrivacyRoute
   '/questionnaire': typeof QuestionnaireRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/accessibility': typeof AccessibilityRoute
   '/appointment-prep': typeof AppointmentPrepRoute
   '/auth': typeof AuthRoute
+  '/feedback': typeof FeedbackRoute
   '/helpful-links': typeof HelpfulLinksRoute
   '/privacy': typeof PrivacyRoute
   '/questionnaire': typeof QuestionnaireRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/accessibility'
     | '/appointment-prep'
     | '/auth'
+    | '/feedback'
     | '/helpful-links'
     | '/privacy'
     | '/questionnaire'
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/accessibility'
     | '/appointment-prep'
     | '/auth'
+    | '/feedback'
     | '/helpful-links'
     | '/privacy'
     | '/questionnaire'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/accessibility'
     | '/appointment-prep'
     | '/auth'
+    | '/feedback'
     | '/helpful-links'
     | '/privacy'
     | '/questionnaire'
@@ -221,6 +233,7 @@ export interface RootRouteChildren {
   AccessibilityRoute: typeof AccessibilityRoute
   AppointmentPrepRoute: typeof AppointmentPrepRoute
   AuthRoute: typeof AuthRoute
+  FeedbackRoute: typeof FeedbackRoute
   HelpfulLinksRoute: typeof HelpfulLinksRoute
   PrivacyRoute: typeof PrivacyRoute
   QuestionnaireRoute: typeof QuestionnaireRoute
@@ -266,6 +279,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feedback': {
+      id: '/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof FeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/helpful-links': {
@@ -369,6 +389,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccessibilityRoute: AccessibilityRoute,
   AppointmentPrepRoute: AppointmentPrepRoute,
   AuthRoute: AuthRoute,
+  FeedbackRoute: FeedbackRoute,
   HelpfulLinksRoute: HelpfulLinksRoute,
   PrivacyRoute: PrivacyRoute,
   QuestionnaireRoute: QuestionnaireRoute,
