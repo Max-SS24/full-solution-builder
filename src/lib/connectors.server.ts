@@ -14,6 +14,32 @@ const NEED_WORDS: [string, RegExp][] = [
 ];
 const needsFrom = (t: string) => NEED_WORDS.filter(([, re]) => re.test(t)).map(([n]) => n);
 
+type Geo = { lat: string; lon: string } | null;
+// In-memory geocode cache: places don't move, so found coordinates are kept for a day and
+// "not found" answers for 10 minutes. Concurrent lookups for the same place share one request.
+// Failed requests (network/HTTP errors) are never cached.
+const GEO_TTL = 24 * 60 * 60 * 1000, GEO_MISS_TTL = 10 * 60 * 1000, GEO_MAX = 500;
+const geoCache = new Map<string, { at: number; ttl: number; value: Geo }>();
+const geoInFlight = new Map<string, Promise<Geo>>();
+export function clearGeoCache() { geoCache.clear(); geoInFlight.clear(); }
+async function cachedGeo(url: string): Promise<Geo> {
+  const key = url.toLowerCase();
+  const hit = geoCache.get(key);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
+  const pending = geoInFlight.get(key);
+  if (pending) return pending;
+  const p = (async () => {
+    const r = await fetch(url, { headers: UA });
+    if (!r.ok) return null;
+    const value = ((await r.json()) as { lat: string; lon: string }[])[0] ?? null;
+    if (geoCache.size >= GEO_MAX) { const first = geoCache.keys().next().value; if (first !== undefined) geoCache.delete(first); }
+    geoCache.set(key, { at: Date.now(), ttl: value ? GEO_TTL : GEO_MISS_TTL, value });
+    return value;
+  })().finally(() => geoInFlight.delete(key));
+  geoInFlight.set(key, p);
+  return p;
+}
+
 export async function geocode(city: string, state: string): Promise<{ lat: string; lon: string } | null> {
   const { US_TERRITORIES } = await import("./us-areas");
   const terr = US_TERRITORIES[state.toUpperCase()];
@@ -21,17 +47,12 @@ export async function geocode(city: string, state: string): Promise<{ lat: strin
   const u = terr
     ? `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent([city, terr].filter(Boolean).join(", "))}&countrycodes=${state.toLowerCase()},us&format=json&limit=1`
     : `https://nominatim.openstreetmap.org/search?city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}&country=US&format=json&limit=1`;
-  const r = await fetch(u, { headers: UA });
-  if (!r.ok) return null;
-  const j = (await r.json()) as { lat: string; lon: string }[];
-  return j[0] ?? null;
+  return cachedGeo(u);
 }
 
 /** Geocode a 5-digit U.S. ZIP code. */
 export async function geocodeZip(zip: string): Promise<{ lat: string; lon: string } | null> {
-  const r = await fetch(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=US&format=json&limit=1`, { headers: UA });
-  if (!r.ok) return null;
-  return ((await r.json()) as { lat: string; lon: string }[])[0] ?? null;
+  return cachedGeo(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=US&format=json&limit=1`);
 }
 
 type FtRow = { _irow: number; name1: string; name2?: string; street1?: string; city: string; state: string; zip?: string; phone?: string; website?: string; miles?: number; latitude?: string; longitude?: string; services?: { f2: string; f3: string }[] };

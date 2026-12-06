@@ -19,3 +19,4 @@
 - Crisis and 911 replies never get the comparison, VA-guide or territory add-on sentences (gated on crisis). "One step at a time" requests shorten the results reply to one step via oneStepReply(); memory/head-injury needs get the medical/TBI check as that step.
 - 911 detection checks only the newest message and skips past/others' overdoses; a broad need the person names (PTSD, anxiety) is kept over everyday words like 'my wife' or 'job'.
 - Chat continuity uses user-only transcript evidence to recalculate needs for live, reopened and replacement searches; different-options exclusions apply before ranking and own-facility insertion, and safety alerts update independently of result consent to prevent stale state.
+- Geocoding (connectors.server.ts cachedGeo) uses an in-memory per-worker cache (24h found, 10min not-found, 500 entries) with in-flight dedupe; HTTP failures are never cached, so a transient outage can't pin a wrong answer.
