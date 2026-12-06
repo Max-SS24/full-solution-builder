@@ -45,17 +45,15 @@ export function FeedbackInbox() {
   return (
     <section aria-labelledby="feedback-heading" className="mt-6">
       <h2 id="feedback-heading" className="font-display text-2xl font-bold">Feedback</h2>
-      <div className="mt-3 flex flex-wrap gap-3">
-        <label className="flex items-center gap-2 font-semibold">Status
-          <select className={sel} value={status} onChange={(e) => setStatus(e.target.value)}>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <label htmlFor="fb-filter-status" className="flex items-center gap-2 font-semibold">Status</label>
+          <select id="fb-filter-status" className={sel} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">All</option>{FEEDBACK_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
-        </label>
-        <label className="flex items-center gap-2 font-semibold">Type
-          <select className={sel} value={kind} onChange={(e) => setKind(e.target.value)}>
+        <label htmlFor="fb-filter-kind" className="flex items-center gap-2 font-semibold">Type</label>
+          <select id="fb-filter-kind" className={sel} value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="all">All</option>{FEEDBACK_KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-        </label>
       </div>
       {list.isLoading && <p className="mt-4">Loading…</p>}
       {list.error && <p role="alert" className="mt-4 text-coral">Couldn't load feedback.</p>}
