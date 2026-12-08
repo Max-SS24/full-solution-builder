@@ -3,6 +3,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Short visible screen on phones (keyboard + browser bars), set by useVisualViewportVars. */
+@custom-variant compact (&:where([data-compact] *));
 
 @theme inline {
   --font-display: "Fredoka", sans-serif;

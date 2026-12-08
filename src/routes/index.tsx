@@ -201,6 +201,13 @@ function Home() {
   const dialogLog = useRef<HTMLDivElement>(null);
   // The message box shows the newest reply, e.g. a "What is this?" answer.
   useEffect(() => { const box = dialogLog.current; if (box) box.scrollTop = box.scrollHeight; }, [messages, focused]);
+  // Keep the newest reply in view when the keyboard or browser bars change the visible area.
+  useEffect(() => {
+    if (!focused) return;
+    const keep = () => { const box = dialogLog.current; if (box) box.scrollTop = box.scrollHeight; };
+    window.addEventListener("vv-change", keep);
+    return () => window.removeEventListener("vv-change", keep);
+  }, [focused]);
   const endRef = useRef<HTMLDivElement>(null);
   const hasRenderedMessages = useRef(false);
   useEffect(() => {
@@ -776,16 +783,16 @@ function Home() {
       </section>}
 
       {focused && (
-        <div className="fixed inset-x-0 z-50 grid place-items-center overflow-y-auto bg-ink/60 p-3 backdrop-blur-sm sm:p-6" style={{ top: "var(--vvt, 0px)", height: "var(--vvh, 100dvh)" }} role="dialog" aria-modal="true" aria-labelledby="msg-big-title" onKeyDown={trapDialogKeys} onClick={() => setFocused(false)}>
+        <div className="fixed inset-x-0 z-50 grid place-items-center overflow-y-auto bg-ink/60 p-3 backdrop-blur-sm compact:p-1 sm:p-6" style={{ top: "var(--vvt, 0px)", height: "var(--vvh, 100dvh)" }} role="dialog" aria-modal="true" aria-labelledby="msg-big-title" onKeyDown={trapDialogKeys} onClick={() => setFocused(false)}>
           <form
             onSubmit={send}
             onClick={(e) => e.stopPropagation()}
-            className="my-auto max-h-[calc(var(--vvh,100dvh)-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-[22px] border-[3px] border-ink bg-paper p-4 shadow-hard-lg animate-in zoom-in-95 fade-in duration-200 sm:max-h-[calc(100dvh-3rem)] sm:rounded-[30px] sm:p-6 sm:shadow-[10px_10px_0_var(--ink)]"
+            className="my-auto flex max-h-[calc(var(--vvh,100dvh)-1.5rem)] w-full max-w-3xl flex-col overflow-y-auto rounded-[22px] compact:max-h-[calc(var(--vvh,100dvh)-0.5rem)] compact:p-3 border-[3px] border-ink bg-paper p-4 shadow-hard-lg animate-in zoom-in-95 fade-in duration-200 sm:max-h-[calc(var(--vvh,100dvh)-3rem)] sm:rounded-[30px] sm:p-6 sm:shadow-[10px_10px_0_var(--ink)]"
           >
-            <label id="msg-big-title" htmlFor="msg-big" className="font-display text-xl font-bold sm:text-2xl">Tell us what's going on</label>
+            <label id="msg-big-title" htmlFor="msg-big" className="font-display text-xl font-bold compact:sr-only sm:text-2xl">Tell us what's going on</label>
             {!user && <GuestSearchCounter />}
-            <p className="mt-1 text-sm text-ink/60">Where you are, what you need, and how you'd like to be seen.</p>
-            <div ref={dialogLog} className="mt-4 max-h-64 space-y-2 overflow-y-auto" aria-live="polite">
+            <p className="mt-1 text-sm text-ink/60 compact:hidden">Where you are, what you need, and how you'd like to be seen.</p>
+            <div ref={dialogLog} className="mt-4 max-h-64 min-h-0 shrink space-y-2 overflow-y-auto compact:mt-2" aria-live="polite">
               {messages.slice(-6).map((m, i) => (
                 <p key={i} className={m.role === "user" ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-ink px-4 py-2 text-sm text-paper" : "w-fit max-w-[85%] text-sm text-ink"}>{m.role === "user" ? m.content : <OfficialLinkText text={m.content} />}</p>
               ))}
@@ -802,11 +809,12 @@ function Home() {
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
               }}
               placeholder="e.g. I'm a veteran in Atlanta, GA dealing with PTSD. I'd prefer telehealth and have Tricare."
-              className="mt-4 w-full resize-none rounded-[18px] border-[3px] border-ink bg-cream p-4 text-base leading-relaxed placeholder:text-ink/40 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky focus-visible:ring-offset-2 sm:rounded-[22px] sm:p-5 sm:text-lg"
+              className="mt-4 w-full shrink-0 resize-none rounded-[18px] compact:mt-2 compact:h-[3.75rem] compact:p-2 compact:text-sm border-[3px] border-ink bg-cream p-4 text-base leading-relaxed placeholder:text-ink/40 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky focus-visible:ring-offset-2 sm:rounded-[22px] sm:p-5 sm:text-lg"
             />
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+            <div className="mt-4 grid shrink-0 grid-cols-2 gap-3 compact:mt-2 compact:grid-cols-[auto_1fr_1fr] compact:gap-2 sm:flex sm:justify-end">
+              <a href="tel:988" aria-label="In crisis? Dial 988, press 1" className="hidden min-h-11 items-center rounded-full bg-navy px-3 text-xs font-bold text-cream compact:inline-flex"><span aria-hidden="true">📞 988</span></a>
               {pending && !busy && (
-                <Button type="button" onClick={reveal} className="col-span-2 h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-5 py-2.5 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
+                <Button type="button" onClick={reveal} className="col-span-2 compact:order-first compact:col-span-3 h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-5 py-2.5 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
               )}
               <Button type="button" variant="outline" onClick={() => setFocused(false)} className="h-auto min-h-11 rounded-full border-[3px] border-ink px-5 py-2.5 text-sm font-bold">Close</Button>
               <Button disabled={busy || !input.trim()} className="h-auto min-h-11 rounded-full border-[3px] border-ink bg-mint px-6 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60">Send →</Button>

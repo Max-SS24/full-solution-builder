@@ -45,3 +45,4 @@
 - MFA recovery codes: hashed only, service_role table; redeem needs password session + fresh proof, rate limited, clears via mfa_sessions.
 - Route changes announce the page and focus main h1 (RouteAnnouncer); mains id="main".
 - Questions limited to 3/hour, 6/day per sender (questionLimitResult in src/lib/feedback.ts) — caps owner emails.
+- Short phone screens (visible height <420px, keyboard/browser bars) set html[data-compact] via useVisualViewportVars; style them with the `compact:` variant so the message box, Send/Close and a 988 link always fit.
