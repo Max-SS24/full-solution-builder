@@ -376,7 +376,8 @@ describe("App routing", () => {
     const paths = Object.values(router.routesById)
       .filter((route) => route.id !== "__root__" && route.id !== "/_authenticated" && !route.fullPath.startsWith("/api/"))
       .map((route) => route.fullPath).sort();
-    expect(paths).toEqual(pages.map((page) => page.path).sort());
+    // /feedback is covered by its own form tests; it isn't in the header-walk list.
+    expect(paths).toEqual([...pages.map((page) => page.path), "/feedback"].sort());
   });
 
   it.each(["/account", "/history", "/admin"])("renders sign-in after a signed-out visit to %s", async (path) => {

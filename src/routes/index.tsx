@@ -27,6 +27,10 @@ import { updateGuestCounter } from "@/lib/guest-counter";
 import { careCriteriaChanged } from "@/lib/care-display";
 import { CareResultCard } from "@/components/CareResultCard";
 import { CallLink } from "@/components/CallLink";
+import { ResultsTabs } from "@/components/ResultsTabs";
+import { isVaKind } from "@/lib/care-rules";
+import { careDistance } from "@/lib/care-display";
+import { describeScreen, isScreenQuestion, screenSummary, type ResultsFilter, type ResultsTab, type ScreenContext, type ScreenFocus } from "@/lib/screen-context";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -60,6 +64,15 @@ const VA_LABELS: { key: keyof Variables; label: string }[] = [
   { key: "va_facility", label: "VA facility" },
 ];
 type NavOut = Awaited<ReturnType<typeof navigate>>;
+const FILTERS: { id: ResultsFilter; label: string }[] = [
+  { id: "all", label: "All" }, { id: "va", label: "VA" }, { id: "community", label: "Community" }, { id: "telehealth", label: "Telehealth" },
+];
+function inFilter(r: CareResult, f: ResultsFilter) {
+  if (f === "va") return isVaKind(r.kind);
+  if (f === "community") return !isVaKind(r.kind);
+  if (f === "telehealth") return r.formats.some((x) => /tele|video|virtual|online|phone/i.test(x));
+  return true;
+}
 
 function Home() {
   const run = useServerFn(navigate);
@@ -115,6 +128,31 @@ function Home() {
   const visibleResults = busy && !replacing ? null : results;
   const unmatchedNeed = visibleResults?.[0] && vars?.need && !visibleResults.some((r) => needMatch(vars.need, r)?.matched)
     ? needMatch(vars.need, visibleResults[0]) : null;
+  const [tab, setTab] = useState<ResultsTab>("options");
+  const [filter, setFilter] = useState<ResultsFilter>("all");
+  const [view, setView] = useState<"compact" | "detailed">("compact");
+  const [focus, setFocus] = useState<ScreenFocus | null>(null);
+  const workspace = !!visibleResults?.length;
+  const shownResults = (visibleResults ?? []).filter((r) => inFilter(r, filter));
+  const guideSteps = vaGuide ? guideFor(vaStage, facilityUnknown) : [];
+  const stepCount = guideSteps.length + (myFacility ? 1 : 0);
+  const screen: ScreenContext | null = workspace ? {
+    tab, filter, focus,
+    visible: tab === "options" ? shownResults.map((r) => r.name) : [],
+    steps: tab === "steps" ? guideSteps.map((s) => s.title) : [],
+    facility: tab === "steps" && myFacility ? myFacility.name : null,
+  } : null;
+  const viewing = !focus ? (tab === "options" ? `${shownResults.length} care options` : tab === "steps" ? "Next steps" : "Care Card & prep")
+    : focus.type === "provider" || focus.type === "facility" ? focus.name : focus.type === "step" ? `Step ${focus.number}: ${focus.title}` : focus.type === "care_card" ? "Your Care Card" : "Appointment prep";
+  function selectProvider(r: CareResult) {
+    const m = needMatch(vars?.need ?? null, r);
+    setFocus({ type: "provider", name: r.name, kind: r.kind, place: [r.city, r.state].filter(Boolean).join(", "), phone: r.phone ?? null,
+      distance: careDistance(r.distance_miles, vars?.location ?? null, r.geo_estimated),
+      match: m ? (m.matched ? `Its listing names your need, ${m.label}` : `Its listing doesn't name ${m.label}, so call to ask`) : null });
+  }
+  function askScreen() {
+    setMessages((m) => [...m, { role: "user", content: "What is this?" }, { role: "assistant", content: describeScreen(screen) }]);
+  }
   const savedAnswers = Object.entries(prefs ?? {}).filter(([, value]) => value != null && value !== "");
   useEffect(() => {
     setCard(visibleResults?.length ? { facility: myFacility, results: visibleResults, stage: vaStage, facilityUnknown, location: vars?.location ?? null } : null);
@@ -132,6 +170,9 @@ function Home() {
     setResults(null); setCard(null); setMyFacility(null); setVaGuide(false);
     setTHelp(null); setOfficialResources([]); setVaStage(null); setSavedCheckNote(null);
   }
+  const dialogLog = useRef<HTMLDivElement>(null);
+  // The message box shows the newest reply, e.g. a "What is this?" answer.
+  useEffect(() => { const box = dialogLog.current; if (box) box.scrollTop = box.scrollHeight; }, [messages, focused]);
   const endRef = useRef<HTMLDivElement>(null);
   const hasRenderedMessages = useRef(false);
   useEffect(() => {
@@ -178,6 +219,7 @@ function Home() {
     setReplacementOffer([]);
     setSavedCheckNote(null);
     setResults(out.results);
+    setTab("options"); setFilter("all"); setFocus(null);
     out.results.forEach((r) => shownIds.current.add(r.id));
     setOfficialResources(out.officialResources ?? []);
     setMessaging(!!out.messaging);
@@ -269,6 +311,11 @@ function Home() {
       return;
     }
     setReplacementOffer([]);
+    // "What is this?" about something on screen is answered from what's shown; results stay put.
+    if (workspace && isScreenQuestion(text)) {
+      setMessages([...next, { role: "assistant", content: describeScreen(screen) }]);
+      return;
+    }
     // Answering "Would you like to see your results now?"
     if (pending && !different && isClearYes(text)) {
       const heads = guestNotice(pending.guestRemaining, pending.guestResetAt);
@@ -284,7 +331,7 @@ function Home() {
     setPending(null);
     setBusy(true);
     try {
-      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: different ? [...shownIds.current] : [] } });
+      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: different ? [...shownIds.current] : [], ...(workspace && screenSummary(screen) ? { uiContext: screenSummary(screen) } : {}) } });
       if (!user) updateGuestCounter(out.guestRemaining, out.guestResetAt);
       // Corrected their VA facility after seeing results: refresh the results right away, no extra question.
       const newFac = out.variables.va_facility;
@@ -323,157 +370,12 @@ function Home() {
     }
   }
 
-  return (
-    <div className="min-h-dvh bg-cream text-ink">
-      <SiteHeader />
-      <main id="main">
-
-      {crisis && medical && (
-        <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
-          <div className="mx-auto max-w-4xl">
-            <p className="font-display text-xl font-bold">This could be a medical emergency. Call 911 now or go to the nearest emergency department.</p>
-            <p className="mt-1 font-semibold">Chest tightness, trouble breathing, fainting or dizziness need a medical check right away, even if it has felt like panic before.</p>
-            <a href="tel:911" className="mt-3 inline-block rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">🚨 </span>Call 911</a>
-          </div>
-        </div>
-      )}
-      {crisis && !medical && (
-        <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
-          <div className="mx-auto max-w-4xl">
-            <p className="font-display text-xl font-bold">
-              {danger === "others"
-                ? "Life is precious, and everyone's safety, including yours, is the priority right now."
-                : "Your life is precious, and your safety is the priority right now."}
-            </p>
-            <p className="mt-1 font-semibold">You don't have to go through this alone, please reach out to one of these right now. They're free, confidential and open 24/7.</p>
-            <div className="mt-3 grid gap-2 text-sm font-bold sm:grid-cols-2 lg:grid-cols-3">
-              <a href="tel:988" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">📞 </span>Veterans Crisis Line<br />Call 988, then press 1</a>
-              <a href="sms:838255" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">💬 </span>Text the Veterans Crisis Line<br />838255</a>
-              <a href="https://www.veteranscrisisline.net/get-help-now/chat/" target="_blank" rel="noreferrer" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">🖥️ </span>Veterans Crisis Line chat<br />Chat online now</a>
-              <a href="tel:988" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">☎️ </span>988 Suicide &amp; Crisis Lifeline<br />Call or text 988</a>
-              <a href="sms:741741?&body=HOME" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">✉️ </span>Crisis Text Line<br />Text HOME to 741741</a>
-              <a href="tel:911" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">🚨 </span>Emergency Services<br />Call 911 or go to the nearest ER{danger === "others" ? " if anyone is in danger" : ""}</a>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <section className="mx-auto max-w-7xl px-4 pt-5 pb-8 sm:px-6 lg:px-8 lg:pt-12 lg:pb-16">
-        <div className="grid items-start gap-4 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
-          <div className="min-w-0">
-            <span className="hidden rounded-full border-[3px] border-ink bg-skytint px-4 py-1.5 text-xs font-bold uppercase lg:inline-block">Free care navigator</span>
-            <h1 className="mt-3 font-display text-3xl font-bold leading-tight lg:text-5xl">
-              <span className="lg:hidden">Find veteran care</span>
-              <span className="hidden lg:inline">Tell us what you need.<br /><span className="text-coral">We'll find your care.</span></span>
-            </h1>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-ink/75 lg:text-lg">
-              Find VA and community care with links to the sources. Searching here is free; care costs and eligibility vary.
-            </p>
-            <div className="mt-7 hidden flex-wrap gap-3 lg:flex">
-              <span className="rounded-full border-[3px] border-ink bg-minttint px-4 py-2 text-sm font-semibold">📍 Location &amp; distance</span>
-              <span className="rounded-full border-[3px] border-ink bg-skytint px-4 py-2 text-sm font-semibold">💳 Insurance</span>
-              <span className="rounded-full border-[3px] border-ink bg-plumtint px-4 py-2 text-sm font-semibold">🏥 VA vs community</span>
-              <span className="rounded-full border-[3px] border-ink bg-soft px-4 py-2 text-sm font-semibold">🔗 Sources</span>
-            </div>
-            <p className="mt-3 max-w-md text-xs font-semibold text-ink/75">
-              VA Navigator helps you find care. It does not diagnose, treat, or decide eligibility.
-            </p>
-          </div>
-
-          <div id="chat" className="min-w-0 rounded-[22px] border-[3px] border-ink bg-paper shadow-hard-lg sm:rounded-[30px] sm:shadow-[8px_8px_0_var(--ink)]">
-            <div className="flex items-center gap-3 border-b-[3px] border-ink px-4 py-3 sm:px-6">
-              <span className="grid h-10 w-10 place-items-center rounded-full border-[3px] border-ink bg-coral text-lg font-bold text-paper">N</span>
-              <div>
-                <div className="font-display text-lg font-bold leading-none">Navigator</div>
-                <div className="text-xs font-semibold text-mint">● online</div>
-              </div>
-            </div>
-            {!user && <GuestSearchCounter />}
-            {savedAnswers.length > 0 && <details className="border-b-2 border-ink px-4 py-2 text-sm sm:px-6">
-              <summary className="min-h-11 cursor-pointer font-semibold">Using your saved answers — review or change</summary>
-              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-                {savedAnswers.map(([key, value]) => <div key={key} className="contents">
-                  <dt className="font-semibold">{VAR_LABELS.find((v) => v.key === key)?.label ?? VA_LABELS.find((v) => v.key === key)?.label ?? key}:</dt><dd>{String(value)}</dd>
-                </div>)}
-              </dl>
-              <p className="mt-2 text-xs">These fill unanswered parts of your search. A saved facility answer is not confirmation of registration or a directory match.</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => { setInput("I'd like to change my search: "); setFocused(true); }}>Change this search</Button>
-                <Button asChild variant="link" className="h-auto min-h-11 whitespace-normal"><Link to="/account">Edit saved answers</Link></Button>
-              </div>
-            </details>}
-            <div className="max-h-[min(220px,30dvh)] space-y-4 overflow-y-auto px-4 py-4 sm:px-6 lg:max-h-[min(420px,55dvh)]" aria-live="polite">
-              {messages.map((m, i) =>
-                m.role === "user" ? (
-                  <div key={i} className="ml-auto max-w-[85%] rounded-[22px] rounded-br-md border-[3px] border-ink bg-sky px-4 py-3 text-[15px] font-medium text-paper shadow-hard">{m.content}</div>
-                ) : (
-                  <div key={i} className="max-w-[88%] whitespace-pre-line rounded-[22px] rounded-bl-md border-[3px] border-ink bg-soft px-4 py-3 text-[15px] font-medium shadow-hard">
-                    {m.content}
-                    {i === messages.length - 1 && vars && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {VAR_LABELS.map(({ key, icon, label }) =>
-                          vars[key] != null ? (
-                            <span key={key} className="rounded-full border-2 border-ink bg-paper px-3 py-1 text-xs font-bold">
-                              {icon} {String(vars[key])}{key === "distance_miles" ? " mi" : ""}
-                            </span>
-                          ) : (
-                            <span key={key} className="rounded-full border-2 border-dashed border-ink/40 px-3 py-1 text-xs font-semibold text-ink/45">{label}: not set</span>
-                          ),
-                        )}
-                        {VA_LABELS.map(({ key, label }) => vars[key] ? (
-                          <span key={key} className="rounded-full border-2 border-ink bg-minttint px-3 py-1 text-xs font-bold">{key === "va_facility" && !(pending?.myFacility ?? myFacility)?.found ? "VA facility answer (not confirmed)" : label}: {String(vars[key])}</span>
-                        ) : null)}
-                      </div>
-                    )}
-                  </div>
-                ),
-              )}
-              {pending && !busy && (
-                <Button type="button" onClick={reveal} className="h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-4 py-2 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
-              )}
-              {busy && <div className="w-fit rounded-[22px] border-[3px] border-ink bg-soft px-4 py-3 text-sm font-semibold">Searching sources…</div>}
-              <div ref={endRef} />
-            </div>
-            <form onSubmit={send} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t-[3px] border-ink px-4 py-4 sm:gap-3 sm:px-6">
-              <label htmlFor="msg" className="sr-only">Describe your situation</label>
-              <input
-                id="msg"
-                value={input}
-                readOnly
-                onClick={() => setFocused(true)}
-                onKeyDown={(e) => {
-                  // Open on purpose (Enter, Space or typing), never just on focus (WCAG 3.2.1).
-                  const k = chatTriggerKey(e);
-                  if (k.open) { e.preventDefault(); if (k.append) setInput((v) => v + k.append); setFocused(true); }
-                }}
-                aria-haspopup="dialog"
-                aria-description="Press Enter or start typing to open the message box"
-                placeholder="Type your situation…"
-                className="min-w-0 cursor-text rounded-full border-[3px] border-ink bg-cream px-4 py-2.5 text-sm placeholder:text-ink/45 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky focus-visible:ring-offset-2"
-              />
-               <Button ref={sendRef} disabled={busy} className="h-auto min-h-11 shrink-0 rounded-full border-[3px] border-ink bg-mint px-4 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60 sm:px-5">Send →</Button>
-            </form>
-            {user && (
-              <label className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold sm:px-6">
-                <input type="checkbox" checked={privateMode} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-current" />
-                🕶️ Private search, don't save to my history
-              </label>
-            )}
-            <p className="px-4 pb-4 text-sm font-semibold sm:px-6">
-              {Object.keys(quiz).length ? "✅ Using your quick-question answers. " : "Want fewer questions? "}
-              <Link to="/questionnaire" className="underline">{Object.keys(quiz).length ? "Edit answers" : "Answer a few quick questions first"}</Link>
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t-[3px] border-ink bg-soft">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+  const resultsBody = (<>
+          <div className={`grid gap-4 ${workspace ? "" : "md:grid-cols-[minmax(0,1fr)_auto] md:items-end"}`}>
             <h2 id="care-options-heading" ref={resultsHeading} tabIndex={-1} className="min-w-0 scroll-mt-40 font-display text-3xl font-bold sm:text-4xl">
               {busy ? "Updating your care options…" : visibleResults === null ? pending ? "Your updated options are ready to view" : "Your care options will appear here" : visibleResults.length ? `${visibleResults.length} source-listed care options` : "No matches yet"}
             </h2>
-            <div className="flex min-w-0 flex-wrap items-center gap-3 md:justify-end">
+            <div className={`flex min-w-0 flex-wrap items-center gap-3 ${workspace ? "" : "md:justify-end"}`}>
               {note && <span className="text-sm font-semibold text-ink/50">{note}</span>}
               {vars && (user ? (
                 <Button
@@ -507,17 +409,104 @@ function Home() {
               }}>Not now</Button>
             </div>
           </div>}
-          {visibleResults && visibleResults.length > 0 && <>
-            <p className="mt-3 text-sm text-ink/75">Source checks do not confirm an appointment, a specific service or coverage. Confirm with the facility before you go.</p>
-            {unmatchedNeed && <p role="note" className="mt-4 border-l-4 border-ink bg-sun p-4 text-sm font-semibold">
-              None of these listings name {unmatchedNeed.label} in their official information. These are nearby source-listed options; call to ask whether they offer it.
-            </p>}
-            <div className="mt-5 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
-              {visibleResults.map((r) => <CareResultCard key={r.id} result={r} need={vars?.need ?? null} location={vars?.location ?? null} messaging={messaging} observe={(element) => replacementViews.current?.observe(element)} />)}
-            </div>
-          </>}
-          {visibleResults && myFacility && (
-            <section aria-label="Your VA facility" className="mt-8 rounded-[26px] border-[3px] border-ink bg-minttint p-5 shadow-hard-lg sm:p-7">
+          {visibleResults && visibleResults.length > 0 && <div className="mt-5"><ResultsTabs label="Your results" active={tab} onChange={(t) => { setTab(t); setFocus(t === "card" ? { type: "care_card" } : null); }} tabs={[
+            { id: "options", label: `Care options (${visibleResults.length})`, panel: <>
+              <p className="text-sm text-ink/75">Source checks do not confirm an appointment, a specific service or coverage. Confirm with the facility before you go.</p>
+              {unmatchedNeed && <p role="note" className="mt-4 border-l-4 border-ink bg-sun p-4 text-sm font-semibold">
+                None of these listings name {unmatchedNeed.label} in their official information. These are nearby source-listed options; call to ask whether they offer it.
+              </p>}
+              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+                  {FILTERS.map((f) => { const n = visibleResults.filter((r) => inFilter(r, f.id)).length; return (
+                    <Button key={f.id} type="button" aria-pressed={filter === f.id} variant="outline" disabled={!n && f.id !== "all"} onClick={() => { setFilter(f.id); setFocus(null); }}
+                      className={`h-auto min-h-11 rounded-full border-2 border-ink px-3 py-1 text-xs font-bold ${filter === f.id ? "bg-ink text-paper hover:bg-ink hover:text-paper" : ""}`}>{f.label} ({n})</Button>
+                  ); })}
+                </div>
+                <div role="group" aria-label="Layout" className="flex gap-1">
+                  {(["compact", "detailed"] as const).map((v) => <Button key={v} type="button" variant="outline" aria-pressed={view === v} onClick={() => setView(v)}
+                    className={`h-auto min-h-11 rounded-full border-2 border-ink px-3 py-1 text-xs font-bold ${view === v ? "bg-ink text-paper hover:bg-ink hover:text-paper" : ""}`}>{v === "compact" ? "Compact" : "Detailed"}</Button>)}
+                </div>
+              </div>
+              <div className={`mt-5 grid items-start gap-4 ${workspace ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3"}`}>
+                {shownResults.map((r) => <CareResultCard key={r.id} result={r} need={vars?.need ?? null} location={vars?.location ?? null} messaging={messaging} compact={view === "compact"}
+                  selected={focus?.type === "provider" && focus.name === r.name} onSelect={() => selectProvider(r)} observe={(element) => replacementViews.current?.observe(element)} />)}
+              </div>
+              <ProviderMatcher candidates={visibleResults} payment={vars?.payment ?? null} />
+            </> },
+            { id: "steps", label: `Next steps${stepCount ? ` (${stepCount})` : ""}`, panel: <>
+              {myFacility && (
+            <section aria-label="Your VA facility" onClickCapture={() => setFocus({ type: "facility", name: myFacility.name, found: myFacility.found })} className="rounded-[26px] border-[3px] border-ink bg-minttint p-5 shadow-hard-lg sm:p-7">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink/60">{myFacility.found ? "Your VA facility" : "Facility answer — not matched"}</p>
+              <h3 className="mt-1 font-display text-2xl font-bold">{myFacility.name}</h3>
+              {myFacility.found ? (
+                <div className="mt-2 space-y-1 text-sm">
+                  {myFacility.address && <p>📍 {myFacility.address}</p>}
+                  {myFacility.phone && <CallLink phone={myFacility.phone} />}
+                  {myFacility.hours && <p>🕒 {myFacility.hours} <span className="block text-xs text-ink/65">{HOURS_NOTICE}</span></p>}
+                  {myFacility.url && <p><a className="font-bold underline" href={myFacility.url} target="_blank" rel="noreferrer">Official VA.gov page<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a></p>}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-ink/75">We couldn't match this name to a VA.gov listing near you, so we can't show its address or phone yet. Try the full name, or tell us the city it's in.</p>
+              )}
+              <Button
+                type="button"
+                onClick={() => { setInput("My VA facility is actually "); setFocused(true); }}
+                className="mt-4 rounded-full border-[3px] border-ink bg-paper px-4 py-1.5 text-sm font-bold shadow-hard"
+              >✏️ Not my facility? Change it</Button>
+            </section>
+              )}
+              {vaGuide && (
+            <section aria-label="VA care step-by-step guide" className="mt-6 rounded-[26px] border-[3px] border-ink bg-paper p-5 shadow-hard-lg sm:p-7">
+              <h3 className="font-display text-2xl font-bold">🇺🇸 Your step-by-step guide to VA care</h3>
+              <p className="mt-1 text-sm text-ink/65">{vaStage === "registered" ? "Since you're already a VA patient, we skipped the application steps. " : vaStage === "applied" ? "Since you've already applied, we skipped the application step. " : ""}Every step comes from official VA.gov pages. Tap a link to read the full details.</p>
+              <ol className="mt-5 space-y-4">
+                {guideFor(vaStage, facilityUnknown).map((s, i) => (
+                  <li key={s.title} onClickCapture={() => setFocus({ type: "step", number: i + 1, title: s.title, detail: s.detail })} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-ink bg-sun font-bold">{i + 1}</span>
+                    <div className="min-w-0">
+                      <p className="font-bold">{s.title}</p>
+                      <p className="mt-1 text-sm text-ink/75">{s.detail}</p>
+                      <p className="mt-2 rounded-xl border-2 border-ink/20 bg-cream px-3 py-2 text-xs text-ink/70">
+                        <span className="font-bold text-ink">Source:</span>{" "}
+                        <a href={s.url} target="_blank" rel="noreferrer" className="break-all font-bold underline">{s.linkLabel}, {s.url.replace("https://www.", "")}<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a>
+                        <span className="block sm:inline sm:before:content-['_·_']">Last verified {new Date(s.checked + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <VaAvailability status={vaStatus} checkedAt={vaCheckedAt} location={vars?.location ?? null}
+                vaResults={(results ?? []).filter((r) => r.kind.includes("VA") || r.kind === "Vet Center")} />
+              <p className="mt-4 text-xs font-semibold text-ink/55">Source: VA.gov, checked {new Date(VA_GUIDE_CHECKED + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</p>
+            </section>
+              )}
+              {officialResources.length > 0 && (
+            <section className="mt-6 rounded-2xl border-2 border-ink bg-card p-5" aria-labelledby="official-res">
+              <h2 id="official-res" className="font-display text-xl font-bold">Official resources for what you asked about</h2>
+              <ul className="mt-3 space-y-2 text-sm">
+                {officialResources.map((s) => (
+                  <li key={s.url + s.text} className="flex flex-wrap gap-x-2">
+                    <span>• {s.text}</span>
+                    {s.phone && <a className="font-semibold underline" href={`tel:${s.phone}`}>{s.phone}</a>}
+                    <a className="underline text-ink/70" href={s.url} target="_blank" rel="noreferrer">Official page</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+              )}
+              {!stepCount && !officialResources.length && <p className="text-sm text-ink/75">No extra steps for this search. Call the options you like to confirm appointments and coverage, or ask the Navigator what to do next.</p>}
+            </> },
+            { id: "card", label: "Care Card & prep", panel: <>
+              <div onClickCapture={() => setFocus({ type: "care_card" })}><CareCard facility={myFacility} results={visibleResults} stage={vaStage} facilityUnknown={facilityUnknown} location={vars?.location ?? null} /></div>
+              <section aria-label="Appointment preparation" onClickCapture={() => setFocus({ type: "prep" })} className="mt-8 rounded-[22px] border-[3px] border-ink bg-minttint p-5 shadow-hard">
+                <p className="font-display text-xl font-bold">Would you like to see how to prepare for your appointment?</p>
+                <p className="mt-1 text-sm text-ink/70">Facts from official VA.gov pages on eligibility, referrals and urgent care, checked against the live pages first.</p>
+                <Link to="/appointment-prep" search={vaStage ? { stage: vaStage } : {}} className="mt-3 inline-flex rounded-full bg-navy px-5 py-2 text-sm font-semibold text-cream shadow-hard">Yes, show me</Link>
+              </section>
+            </> },
+          ]} /></div>}
+          {visibleResults && !visibleResults.length && myFacility && (
+            <section aria-label="Your VA facility" onClickCapture={() => setFocus({ type: "facility", name: myFacility.name, found: myFacility.found })} className="mt-8 rounded-[26px] border-[3px] border-ink bg-minttint p-5 shadow-hard-lg sm:p-7">
               <p className="text-xs font-bold uppercase tracking-wide text-ink/60">{myFacility.found ? "Your VA facility" : "Facility answer — not matched"}</p>
               <h3 className="mt-1 font-display text-2xl font-bold">{myFacility.name}</h3>
               {myFacility.found ? (
@@ -537,39 +526,6 @@ function Home() {
               >✏️ Not my facility? Change it</Button>
             </section>
           )}
-          {visibleResults && vaGuide && (
-            <section aria-label="VA care step-by-step guide" className="mt-8 rounded-[26px] border-[3px] border-ink bg-paper p-5 shadow-hard-lg sm:p-7">
-              <h3 className="font-display text-2xl font-bold">🇺🇸 Your step-by-step guide to VA care</h3>
-              <p className="mt-1 text-sm text-ink/65">{vaStage === "registered" ? "Since you're already a VA patient, we skipped the application steps. " : vaStage === "applied" ? "Since you've already applied, we skipped the application step. " : ""}Every step comes from official VA.gov pages. Tap a link to read the full details.</p>
-              <ol className="mt-5 space-y-4">
-                {guideFor(vaStage, facilityUnknown).map((s, i) => (
-                  <li key={s.title} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-ink bg-sun font-bold">{i + 1}</span>
-                    <div className="min-w-0">
-                      <p className="font-bold">{s.title}</p>
-                      <p className="mt-1 text-sm text-ink/75">{s.detail}</p>
-                      <p className="mt-2 rounded-xl border-2 border-ink/20 bg-cream px-3 py-2 text-xs text-ink/70">
-                        <span className="font-bold text-ink">Source:</span>{" "}
-                        <a href={s.url} target="_blank" rel="noreferrer" className="break-all font-bold underline">{s.linkLabel}, {s.url.replace("https://www.", "")}<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a>
-                        <span className="block sm:inline sm:before:content-['_·_']">Last verified {new Date(s.checked + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <VaAvailability status={vaStatus} checkedAt={vaCheckedAt} location={vars?.location ?? null}
-                vaResults={(results ?? []).filter((r) => r.kind.includes("VA") || r.kind === "Vet Center")} />
-              <p className="mt-4 text-xs font-semibold text-ink/55">Source: VA.gov, checked {new Date(VA_GUIDE_CHECKED + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</p>
-            </section>
-          )}
-          {visibleResults && visibleResults.length > 0 && <CareCard facility={myFacility} results={visibleResults} stage={vaStage} facilityUnknown={facilityUnknown} location={vars?.location ?? null} />}
-          {visibleResults && visibleResults.length > 0 && (
-            <section aria-label="Appointment preparation" className="mt-8 rounded-[22px] border-[3px] border-ink bg-minttint p-5 shadow-hard">
-              <p className="font-display text-xl font-bold">Would you like to see how to prepare for your appointment?</p>
-              <p className="mt-1 text-sm text-ink/70">Facts from official VA.gov pages on eligibility, referrals and urgent care, checked against the live pages first.</p>
-              <Link to="/appointment-prep" search={vaStage ? { stage: vaStage } : {}} className="mt-3 inline-flex rounded-full bg-navy px-5 py-2 text-sm font-semibold text-cream shadow-hard">Yes, show me</Link>
-            </section>
-          )}
           {!busy && tHelp && (
             <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-5">
               <h2 className="font-display text-xl font-bold">Next steps for {tHelp.area}</h2>
@@ -585,7 +541,7 @@ function Home() {
               </ul>
             </section>
           )}
-          {!busy && officialResources.length > 0 && (
+          {!busy && !visibleResults?.length && officialResources.length > 0 && (
             <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-5" aria-labelledby="official-res">
               <h2 id="official-res" className="font-display text-xl font-bold">Official resources for what you asked about</h2>
               <ul className="mt-3 space-y-2 text-sm">
@@ -599,14 +555,171 @@ function Home() {
               </ul>
             </section>
           )}
-          {visibleResults && visibleResults.length > 0 && (
-            <ProviderMatcher
-              candidates={visibleResults}
-              payment={vars?.payment ?? null}
-            />
+  </>);
+
+  return (
+    <div className="min-h-dvh bg-cream text-ink">
+      <SiteHeader />
+      <main id="main" className={workspace ? "pb-28 lg:pb-0" : undefined}>
+
+      {crisis && medical && (
+        <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
+          <div className="mx-auto max-w-4xl">
+            <p className="font-display text-xl font-bold">This could be a medical emergency. Call 911 now or go to the nearest emergency department.</p>
+            <p className="mt-1 font-semibold">Chest tightness, trouble breathing, fainting or dizziness need a medical check right away, even if it has felt like panic before.</p>
+            <a href="tel:911" className="mt-3 inline-block rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">🚨 </span>Call 911</a>
+          </div>
+        </div>
+      )}
+      {crisis && !medical && (
+        <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
+          <div className="mx-auto max-w-4xl">
+            <p className="font-display text-xl font-bold">
+              {danger === "others"
+                ? "Life is precious, and everyone's safety, including yours, is the priority right now."
+                : "Your life is precious, and your safety is the priority right now."}
+            </p>
+            <p className="mt-1 font-semibold">You don't have to go through this alone, please reach out to one of these right now. They're free, confidential and open 24/7.</p>
+            <div className="mt-3 grid gap-2 text-sm font-bold sm:grid-cols-2 lg:grid-cols-3">
+              <a href="tel:988" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">📞 </span>Veterans Crisis Line<br />Call 988, then press 1</a>
+              <a href="sms:838255" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">💬 </span>Text the Veterans Crisis Line<br />838255</a>
+              <a href="https://www.veteranscrisisline.net/get-help-now/chat/" target="_blank" rel="noreferrer" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">🖥️ </span>Veterans Crisis Line chat<br />Chat online now</a>
+              <a href="tel:988" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">☎️ </span>988 Suicide &amp; Crisis Lifeline<br />Call or text 988</a>
+              <a href="sms:741741?&body=HOME" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">✉️ </span>Crisis Text Line<br />Text HOME to 741741</a>
+              <a href="tel:911" className="rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-ink shadow-hard"><span aria-hidden="true">🚨 </span>Emergency Services<br />Call 911 or go to the nearest ER{danger === "others" ? " if anyone is in danger" : ""}</a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <section className="mx-auto max-w-7xl px-4 pt-5 pb-8 sm:px-6 lg:px-8 lg:pt-12 lg:pb-16">
+        <div className={`grid items-start gap-4 ${workspace ? "lg:grid-cols-[minmax(340px,400px)_minmax(0,1fr)] lg:gap-8" : "lg:grid-cols-[1.05fr_1fr] lg:gap-10"}`}>
+          {!workspace && (
+          <div className="min-w-0">
+            <span className="hidden rounded-full border-[3px] border-ink bg-skytint px-4 py-1.5 text-xs font-bold uppercase lg:inline-block">Free care navigator</span>
+            <h1 className="mt-3 font-display text-3xl font-bold leading-tight lg:text-5xl">
+              <span className="lg:hidden">Find veteran care</span>
+              <span className="hidden lg:inline">Tell us what you need.<br /><span className="text-coral">We'll find your care.</span></span>
+            </h1>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-ink/75 lg:text-lg">
+              Find VA and community care with links to the sources. Searching here is free; care costs and eligibility vary.
+            </p>
+            <div className="mt-7 hidden flex-wrap gap-3 lg:flex">
+              <span className="rounded-full border-[3px] border-ink bg-minttint px-4 py-2 text-sm font-semibold">📍 Location &amp; distance</span>
+              <span className="rounded-full border-[3px] border-ink bg-skytint px-4 py-2 text-sm font-semibold">💳 Insurance</span>
+              <span className="rounded-full border-[3px] border-ink bg-plumtint px-4 py-2 text-sm font-semibold">🏥 VA vs community</span>
+              <span className="rounded-full border-[3px] border-ink bg-soft px-4 py-2 text-sm font-semibold">🔗 Sources</span>
+            </div>
+            <p className="mt-3 max-w-md text-xs font-semibold text-ink/75">
+              VA Navigator helps you find care. It does not diagnose, treat, or decide eligibility.
+            </p>
+          </div>
           )}
+          <div id="chat" className={`min-w-0 ${workspace ? "hidden lg:sticky lg:top-4 lg:block" : ""} rounded-[22px] border-[3px] border-ink bg-paper shadow-hard-lg sm:rounded-[30px] sm:shadow-[8px_8px_0_var(--ink)]`}>
+            <div className="flex items-center gap-3 border-b-[3px] border-ink px-4 py-3 sm:px-6">
+              <span className="grid h-10 w-10 place-items-center rounded-full border-[3px] border-ink bg-coral text-lg font-bold text-paper">N</span>
+              <div>
+                <div className="font-display text-lg font-bold leading-none">Navigator</div>
+                <div className="text-xs font-semibold text-mint">● online</div>
+              </div>
+            </div>
+            {!user && <GuestSearchCounter />}
+            {savedAnswers.length > 0 && <details className="border-b-2 border-ink px-4 py-2 text-sm sm:px-6">
+              <summary className="min-h-11 cursor-pointer font-semibold">Using your saved answers — review or change</summary>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                {savedAnswers.map(([key, value]) => <div key={key} className="contents">
+                  <dt className="font-semibold">{VAR_LABELS.find((v) => v.key === key)?.label ?? VA_LABELS.find((v) => v.key === key)?.label ?? key}:</dt><dd>{String(value)}</dd>
+                </div>)}
+              </dl>
+              <p className="mt-2 text-xs">These fill unanswered parts of your search. A saved facility answer is not confirmation of registration or a directory match.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => { setInput("I'd like to change my search: "); setFocused(true); }}>Change this search</Button>
+                <Button asChild variant="link" className="h-auto min-h-11 whitespace-normal"><Link to="/account">Edit saved answers</Link></Button>
+              </div>
+            </details>}
+            <div className={`max-h-[min(220px,30dvh)] space-y-4 overflow-y-auto px-4 py-4 sm:px-6 ${workspace ? "lg:max-h-[calc(100dvh-24rem)]" : "lg:max-h-[min(420px,55dvh)]"}`} aria-live="polite">
+              {messages.map((m, i) =>
+                m.role === "user" ? (
+                  <div key={i} className="ml-auto max-w-[85%] rounded-[22px] rounded-br-md border-[3px] border-ink bg-sky px-4 py-3 text-[15px] font-medium text-paper shadow-hard">{m.content}</div>
+                ) : (
+                  <div key={i} className="max-w-[88%] whitespace-pre-line rounded-[22px] rounded-bl-md border-[3px] border-ink bg-soft px-4 py-3 text-[15px] font-medium shadow-hard">
+                    {m.content}
+                    {i === messages.length - 1 && vars && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {VAR_LABELS.map(({ key, icon, label }) =>
+                          vars[key] != null ? (
+                            <span key={key} className="rounded-full border-2 border-ink bg-paper px-3 py-1 text-xs font-bold">
+                              {icon} {String(vars[key])}{key === "distance_miles" ? " mi" : ""}
+                            </span>
+                          ) : (
+                            <span key={key} className="rounded-full border-2 border-dashed border-ink/40 px-3 py-1 text-xs font-semibold text-ink/45">{label}: not set</span>
+                          ),
+                        )}
+                        {VA_LABELS.map(({ key, label }) => vars[key] ? (
+                          <span key={key} className="rounded-full border-2 border-ink bg-minttint px-3 py-1 text-xs font-bold">{key === "va_facility" && !(pending?.myFacility ?? myFacility)?.found ? "VA facility answer (not confirmed)" : label}: {String(vars[key])}</span>
+                        ) : null)}
+                      </div>
+                    )}
+                  </div>
+                ),
+              )}
+              {pending && !busy && (
+                <Button type="button" onClick={reveal} className="h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-4 py-2 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
+              )}
+              {busy && <div className="w-fit rounded-[22px] border-[3px] border-ink bg-soft px-4 py-3 text-sm font-semibold">Searching sources…</div>}
+              <div ref={endRef} />
+            </div>
+            {workspace && <div className="flex flex-wrap items-center gap-2 border-t-2 border-ink bg-soft px-4 py-2 text-xs font-semibold sm:px-6">
+              <span className="min-w-0 grow" aria-live="polite">Viewing: {viewing}</span>
+              <Button type="button" variant="outline" disabled={busy} className="h-auto min-h-11 rounded-full border-2 border-ink px-3 py-1 text-xs font-bold" onClick={askScreen}>What is this?</Button>
+            </div>}
+            <form onSubmit={send} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t-[3px] border-ink px-4 py-4 sm:gap-3 sm:px-6">
+              <label htmlFor="msg" className="sr-only">Describe your situation</label>
+              <input
+                id="msg"
+                value={input}
+                readOnly
+                onClick={() => setFocused(true)}
+                onKeyDown={(e) => {
+                  // Open on purpose (Enter, Space or typing), never just on focus (WCAG 3.2.1).
+                  const k = chatTriggerKey(e);
+                  if (k.open) { e.preventDefault(); if (k.append) setInput((v) => v + k.append); setFocused(true); }
+                }}
+                aria-haspopup="dialog"
+                aria-description="Press Enter or start typing to open the message box"
+                placeholder="Type your situation…"
+                className="min-w-0 cursor-text rounded-full border-[3px] border-ink bg-cream px-4 py-2.5 text-sm placeholder:text-ink/45 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky focus-visible:ring-offset-2"
+              />
+               <Button ref={sendRef} disabled={busy} className="h-auto min-h-11 shrink-0 rounded-full border-[3px] border-ink bg-mint px-4 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60 sm:px-5">Send →</Button>
+            </form>
+            {user && (
+              <label className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold sm:px-6">
+                <input type="checkbox" checked={privateMode} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-current" />
+                🕶️ Private search, don't save to my history
+              </label>
+            )}
+            <p className="px-4 pb-4 text-sm font-semibold sm:px-6">
+              {Object.keys(quiz).length ? "✅ Using your quick-question answers. " : "Want fewer questions? "}
+              <Link to="/questionnaire" className="underline">{Object.keys(quiz).length ? "Edit answers" : "Answer a few quick questions first"}</Link>
+            </p>
+          </div>
+          {workspace && <div className="min-w-0">{resultsBody}</div>}
         </div>
       </section>
+
+      {!workspace && <section className="border-t-[3px] border-ink bg-soft">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">{resultsBody}</div>
+      </section>}
+
+      {workspace && !focused && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t-[3px] border-ink bg-paper px-3 py-2 shadow-hard lg:hidden" role="region" aria-label="Chat with Navigator">
+          <p className="truncate text-xs font-semibold" aria-live="polite">💬 Viewing: {viewing}</p>
+          <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+            <Button type="button" variant="outline" disabled={busy} className="h-auto min-h-11 rounded-full border-2 border-ink px-3 text-xs font-bold" onClick={() => { askScreen(); setFocused(true); }}>What is this?</Button>
+            <Button type="button" className="h-auto min-h-11 rounded-full border-2 border-ink bg-mint text-sm font-bold text-paper" onClick={() => setFocused(true)}>Ask the Navigator…</Button>
+          </div>
+        </div>
+      )}
 
       {focused && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/60 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="msg-big-title" onKeyDown={trapDialogKeys} onClick={() => setFocused(false)}>
@@ -618,7 +731,7 @@ function Home() {
             <label id="msg-big-title" htmlFor="msg-big" className="font-display text-xl font-bold sm:text-2xl">Tell us what's going on</label>
             {!user && <GuestSearchCounter />}
             <p className="mt-1 text-sm text-ink/60">Where you are, what you need, and how you'd like to be seen.</p>
-            <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
+            <div ref={dialogLog} className="mt-4 max-h-64 space-y-2 overflow-y-auto" aria-live="polite">
               {messages.slice(-6).map((m, i) => (
                 <p key={i} className={m.role === "user" ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-ink px-4 py-2 text-sm text-paper" : "w-fit max-w-[85%] text-sm text-ink"}>{m.content}</p>
               ))}

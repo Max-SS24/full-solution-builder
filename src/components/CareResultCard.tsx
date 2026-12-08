@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CallLink } from "@/components/CallLink";
@@ -11,10 +12,12 @@ import type { RecheckedCareResult } from "@/lib/reopened-care";
 
 const day = (d: string) => new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
-export function CareResultCard({ result: r, need, location, messaging, observe }: {
+export function CareResultCard({ result: r, need, location, messaging, observe, compact = false, selected = false, onSelect }: {
   result: RecheckedCareResult; need: string | null; location: string | null; messaging: boolean;
   observe: (element: HTMLElement) => void;
+  compact?: boolean; selected?: boolean; onSelect?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const match = needMatch(need, r);
   const distance = careDistance(r.distance_miles, location, r.geo_estimated);
   const homepage = communityHomepage(r);
@@ -23,15 +26,38 @@ export function CareResultCard({ result: r, need, location, messaging, observe }
   const unconfirmed = r.reopenCheck?.status === "unconfirmed" || r.review === "page_missing";
   const contacts = messaging ? contactMethods(r) : null;
   const old = Math.floor((Date.now() - new Date(r.last_checked).getTime()) / 86400000) > 7;
+  const status = unavailable ? "Saved listing unavailable" : unconfirmed || !r.verified ? "Source not confirmed" : "Source listing checked";
+  const ring = selected ? " ring-4 ring-sky ring-offset-2" : "";
+  if (compact && !expanded) return (
+    <article ref={(element) => { if (element) observe(element); }} data-care-option-key={`${r.source_name}|${r.id}`} onClickCapture={onSelect} onFocusCapture={onSelect}
+      aria-label={r.name} className={`grid min-w-0 gap-2 rounded-[20px] border-[3px] border-ink bg-paper p-4 shadow-hard${ring}`}>
+      <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span className={`rounded-full px-2.5 py-0.5 uppercase ${isVaKind(r.kind) ? "bg-minttint" : "bg-plumtint"}`}>{r.kind}</span>
+        <span className="rounded-full border-2 border-ink bg-soft px-2 py-0.5">{status}</span>
+      </div>
+      <h3 className="font-display text-lg font-bold leading-tight">{r.name}</h3>
+      <p className="text-sm">📍 {[r.city, r.state].filter(Boolean).join(", ")} · {r.formats.join(" & ")}</p>
+      {distance && <p className="text-xs font-semibold text-ink/75">{distance}</p>}
+      {match && <p className={`border-l-4 border-ink px-2 py-1 text-xs font-semibold ${match.matched ? "bg-minttint" : "bg-soft"}`}>
+        {match.matched ? `Matches your need: ${match.label}` : `Not listed for ${match.label} — call to ask`}
+      </p>}
+      <p className="text-xs text-ink/75">Appointments and coverage not confirmed. Check with the facility.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {!unavailable && r.phone && <CallLink phone={r.phone} />}
+        <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal border-2 border-ink" aria-expanded={false} onClick={() => setExpanded(true)}>Show full details</Button>
+      </div>
+    </article>
+  );
   return (
-    <article ref={(element) => { if (element) observe(element); }} data-care-option-key={`${r.source_name}|${r.id}`} className="flex min-w-0 flex-col rounded-[26px] border-[3px] border-ink bg-paper shadow-hard-lg">
+    <article ref={(element) => { if (element) observe(element); }} data-care-option-key={`${r.source_name}|${r.id}`} onClickCapture={onSelect} onFocusCapture={onSelect} className={`flex min-w-0 flex-col rounded-[26px] border-[3px] border-ink bg-paper shadow-hard-lg${ring}`}>
       <div className="space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
           <span className={`rounded-full px-3 py-1 uppercase ${isVaKind(r.kind) ? "bg-minttint" : "bg-plumtint"}`}>{r.kind}</span>
           <span className={`rounded-full border-2 border-ink px-2 py-1 ${r.verified && !unavailable && !unconfirmed ? "bg-minttint" : "bg-soft"}`}>
-            {unavailable ? "Saved listing unavailable" : unconfirmed || !r.verified ? "Source not confirmed" : "Source listing checked"}
+            {status}
           </span>
         </div>
+        {compact && <Button type="button" variant="link" className="h-auto min-h-11 p-0" aria-expanded onClick={() => setExpanded(false)}>Show less</Button>}
         <h3 className="font-display text-xl font-bold leading-tight">{r.name}</h3>
         <p className="text-sm font-medium">📍 {[r.city, r.state].filter(Boolean).join(", ")} · {r.formats.join(" & ")}</p>
         {distance && <p className="text-xs font-semibold text-ink/75">{distance}</p>}

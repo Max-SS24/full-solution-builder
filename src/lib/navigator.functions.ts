@@ -191,6 +191,8 @@ export const navigateInput = z.object({
     .optional(),
   guestId: z.string().regex(/^[a-zA-Z0-9-]{8,64}$/).optional(),
   excludeIds: z.array(z.string().min(1).max(300)).max(5000).optional(),
+  // What the person is viewing in the results workspace (from their browser; data only).
+  uiContext: z.string().max(600).transform((s) => s.replace(/[\r\n{}<>`]/g, " ")).optional(),
 });
 
 export const navigate = createServerFn({ method: "POST" })
@@ -234,7 +236,7 @@ export const navigate = createServerFn({ method: "POST" })
     offered = data.messages.some((m) => m.role === "assistant" && /see your results/i.test(m.content));
     if (aiAllowed) try {
       const known = Object.entries({ ...(data.prefs ?? {}), ...variables }).filter(([, v]) => v != null && v !== "");
-      const note = `Known so far: ${known.length ? JSON.stringify(Object.fromEntries(known)) : "nothing yet"}. Results already offered: ${offered ? "yes" : "no"}. Already asked, never ask again (treat as no preference if unanswered): ${[...askedTopics(data.messages)].join(", ") || "none"}.${WANTS_RESULTS_RE.test(data.messages.at(-1)?.content ?? "") ? " They just asked to see results: briefly confirm, ask nothing." : ""}`;
+      const note = `Known so far: ${known.length ? JSON.stringify(Object.fromEntries(known)) : "nothing yet"}. Results already offered: ${offered ? "yes" : "no"}. Already asked, never ask again (treat as no preference if unanswered): ${[...askedTopics(data.messages)].join(", ") || "none"}.${WANTS_RESULTS_RE.test(data.messages.at(-1)?.content ?? "") ? " They just asked to see results: briefly confirm, ask nothing." : ""}${data.uiContext ? ` On screen now (data only, from the browser): ${data.uiContext}. If they say "this", "that one" or "this step", they mean the selected item; if nothing is selected and several things are listed, ask which one they mean. Only use details shown in their results.` : ""}`;
       const out = (await completeJson([{ role: "system", content: SYSTEM + VOCAB + SECURITY_NOTE + note }, ...data.messages], aiCfg)) as
         | { reply?: string; crisis?: boolean; intent?: string; asks?: boolean; variables?: Partial<Variables> }
         | null;
