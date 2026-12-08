@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidatesReply, offeredNames, pickCandidate, isFacilityQuestion } from "@/lib/facility-place";
+import { placeOf, candidatesReply, offeredNames, pickCandidate, isFacilityQuestion } from "@/lib/facility-place";
 const list = Array.from({ length: 6 }, (_, i) => ({ name: `VA Clinic ${String.fromCharCode(65 + i)}`, address: `${i} Main St`, distance_miles: i + 1 }));
 describe("nearby VA facility offer", () => {
   it("lists six nearby facilities from the location and lets the person pick the sixth", () => {
@@ -12,5 +12,9 @@ describe("nearby VA facility offer", () => {
   });
   it("offers ZIP entry when nothing is found near the location", () => {
     expect(candidatesReply({ city: "", state: "", zip: "99999" }, [], true)).toMatch(/ZIP code/);
+  });
+  it("reads a saved city like 'decatur, ga' as a location, but not a real facility name", () => {
+    expect(placeOf("decatur, ga")).toEqual({ city: "decatur", state: "GA", zip: null });
+    expect(placeOf("Atlanta VA Medical Center")).toBeNull();
   });
 });
