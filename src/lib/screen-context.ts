@@ -19,9 +19,17 @@ export type ScreenContext = {
 
 const SCREEN_RE = /\b(what('?s| is| are) (this|that|these|those)( (part|one|thing|section|card|step|clinic|page|tab))?|explain (this|that|these)|tell me (about|more about) (this|that)|this (part|one|clinic|provider|step|card|section|tab|listing)|what am i looking at|what does this (mean|show))\b/i;
 
+// A pointer plus a real question ("do I need a referral for this clinic?") goes to the assistant, not the canned summary.
+const SPECIFIC_ASK_RE = /\b(referr|refer|cover|insur|tricare|medicare|medicaid|cost|pay|price|free|hours?|open|close|saturday|sunday|weekend|appointment|book|schedul|wait|eligib|accept|phone|call|address|directions|telehealth|video|walk.?in|need|do i|can i|should i|how (do|can|long)|when|why|which|does (it|this|that|they))/i;
+
+/** Any message that points at the screen, even with a specific question attached. */
+export function isScreenPointer(text: string): boolean {
+  return SCREEN_RE.test(text) && text.trim().length <= 160;
+}
+
 /** A question that points at the screen rather than naming what it means. */
 export function isScreenQuestion(text: string): boolean {
-  return SCREEN_RE.test(text) && text.trim().length <= 160;
+  return SCREEN_RE.test(text) && !SPECIFIC_ASK_RE.test(text) && text.trim().length <= 160;
 }
 
 const list = (names: string[]) => names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
@@ -64,6 +72,6 @@ export function describeScreen(ctx: ScreenContext | null): string {
 export function screenSummary(ctx: ScreenContext | null): string | undefined {
   if (!ctx) return undefined;
   const f = ctx.focus;
-  const focus = !f ? "nothing selected" : f.type === "provider" ? `provider ${f.name} (${f.kind}, ${f.place})` : f.type === "facility" ? `VA facility ${f.name}` : f.type === "step" ? `VA guide step ${f.number}: ${f.title}` : f.type === "care_card" ? "Care Card" : "appointment prep";
+  const focus = !f ? "nothing selected" : f.type === "provider" ? `provider ${f.name} (${f.kind}, ${f.place}${f.phone ? `, listed phone ${f.phone}` : ""}${f.distance ? `, ${f.distance}` : ""}; no hours, referral or insurance details listed)` : f.type === "facility" ? `VA facility ${f.name}` : f.type === "step" ? `VA guide step ${f.number}: ${f.title}` : f.type === "care_card" ? "Care Card" : "appointment prep";
   return `tab=${ctx.tab}; filter=${ctx.filter}; selected=${focus}; listed=${ctx.visible.slice(0, 6).join(" | ") || "none"}`.slice(0, 600);
 }

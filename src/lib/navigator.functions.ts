@@ -127,11 +127,12 @@ const NEED_PATTERNS: [string, RegExp][] = [
   ["trauma", /\b(trauma|abuse|assault|accident|can'?t shake)/],
 ];
 
-function fallbackExtract(text: string): Variables {
+export const NOT_CITY_RE = /^(want|wants|need|needs|prefer|care|community|va|therapy|counseling|help|please|person|telehealth|video|online|group|only|private|civilian|both|either)$/i;
+export function fallbackExtract(text: string): Variables {
   const t = text.toLowerCase();
   const pick = <T extends string>(opts: T[]) => opts.find((o) => t.includes(o)) ?? null;
   const ST = AREA_CODES.join("|");
-  const re = new RegExp(`([A-Za-z][A-Za-z.]*(?:\\s[A-Za-z][A-Za-z.]*){0,2}),?\\s+(${ST})\\b`, "gi");
+  const re = new RegExp(`([A-Za-z][A-Za-z.]*(?:[ \\t][A-Za-z][A-Za-z.]*){0,2}),?[ \\t]+(${ST})\\b`, "gi");
   const stop = /^(in|near|around|at|from|live|i|am|im|i'm|the|a|with|and|to|of|for|by|is|me|my)$/i;
   let loc: [string, string] | null = null;
   for (const m of text.matchAll(re)) {
@@ -139,6 +140,8 @@ function fallbackExtract(text: string): Variables {
     let cut = -1;
     all.forEach((w, i) => { if (stop.test(w)) cut = i; });
     const words = all.slice(cut + 1);
+    // A care preference or sentence end is never a city name ("I want community care. In person" is not "…, IN").
+    if (words.some((w) => /[!?]$/.test(w) || (/\.$/.test(w) && w.length > 3) || NOT_CITY_RE.test(w))) continue;
     const code = (m[2] ?? "").toUpperCase();
     // Short codes that are also common words (VA, AS, IN, ME...) need a comma, e.g. "Pago Pago, AS".
     if (!words.length || (["VA", "AS", "IN", "ME", "OR", "OK", "HI", "GU", "MP", "VI", "PR"].includes(code) && !m[0].includes(",") && m[2] !== code)) continue;
@@ -537,7 +540,9 @@ export const navigate = createServerFn({ method: "POST" })
     // Chat / general questions get a natural reply with no checklist text appended.
     // Casual turns stay casual, unless this message completed the search and results haven't been offered yet.
     const latestHasDetails = Object.values(fallbackExtract(lastUser)).some((v) => v != null);
-    const conversational = aiUsed && isConversational(intent) && !latestHasDetails && (needsMore || offered);
+    // A question about results already on screen ("will Tricare cover that one?") is answered, never a new search.
+    const aboutScreen = isAboutScreen(!!data.uiContext, aiUsed, intent, lastUser);
+    const conversational = aboutScreen || (aiUsed && isConversational(intent) && !latestHasDetails && (needsMore || offered));
     if (!conversational && aiUsed) reply = firstQuestionOnly(reply);
     // The AI may forget to ask; on search turns where it asked nothing, ask the single next relevant question.
     const nextQ = missing[0] ?? vaQuestion;
@@ -624,6 +629,7 @@ export const navigate = createServerFn({ method: "POST" })
       facilityUnknown: variables.va_facility === "unknown",
       myFacility: needsMore || (crisis && !locationGiven) ? null : myFacility,
       readyToShow,
+      aboutScreen,
       crisis,
       danger,
       vaGuide,
@@ -677,6 +683,12 @@ export const getProviders = createServerFn({ method: "POST" })
 export function onlyStatements(text: string): string {
   const parts = text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) ?? [text];
   return parts.filter((p) => !/\?["')\]]*\s*$/.test(p) && !isIntakeAsk(p)).join("").replace(/\s+/g, " ").trim();
+}
+
+const SEARCH_CHANGE_RE = /\b(instead|actually|switch|change|only|show me|find|search|look for|different|other options|new search|i want|i'?d (like|prefer)|prefer)\b/i;
+/** Signed-in question about the results on screen: answer it and keep the shown search as it is. */
+export function isAboutScreen(onScreen: boolean, aiUsed: boolean, intent: string | undefined, lastUser: string): boolean {
+  return onScreen && aiUsed && isConversational(intent) && !SEARCH_CHANGE_RE.test(lastUser);
 }
 
 /** General questions and casual chat get a natural reply only, no checklist text or results prompt. */

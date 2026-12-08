@@ -30,7 +30,7 @@ import { CallLink } from "@/components/CallLink";
 import { ResultsTabs } from "@/components/ResultsTabs";
 import { isVaKind } from "@/lib/care-rules";
 import { careDistance } from "@/lib/care-display";
-import { describeScreen, isScreenQuestion, screenSummary, type ResultsFilter, type ResultsTab, type ScreenContext, type ScreenFocus } from "@/lib/screen-context";
+import { describeScreen, isScreenQuestion, isScreenPointer, screenSummary, type ResultsFilter, type ResultsTab, type ScreenContext, type ScreenFocus } from "@/lib/screen-context";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -312,7 +312,8 @@ function Home() {
     }
     setReplacementOffer([]);
     // "What is this?" about something on screen is answered from what's shown; results stay put.
-    if (workspace && isScreenQuestion(text)) {
+    // Guests have no assistant, so any pointer gets the on-screen summary; signed-in specific questions go to the assistant.
+    if (workspace && (user ? isScreenQuestion(text) : isScreenPointer(text))) {
       setMessages([...next, { role: "assistant", content: describeScreen(screen) }]);
       return;
     }
@@ -342,6 +343,12 @@ function Home() {
           + `\n\nI've updated your results with ${out.myFacility?.found ? out.myFacility.name : newFac} as your VA facility.`;
       }
       if (out.guestLimitReached) out.reply = guestLimitReply(out.guestResetAt);
+      // A question about what's on screen leaves the shown results and search as they are.
+      if (out.aboutScreen && !out.crisis) {
+        setMessages([...next, { role: "assistant", content: out.reply }]);
+        setPending(waiting);
+        return;
+      }
       setMessages([...next, { role: "assistant", content: out.reply }]);
       // A new search invalidates all old care output, including its printable card.
       if (!facilityFixed && (changed || out.readyToShow || out.needsMore || out.crisis)) clearCareDisplay();
