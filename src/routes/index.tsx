@@ -1,6 +1,7 @@
 import { HOURS_NOTICE } from "@/lib/va-hours";
 import { mergeSearchPrefs } from "@/lib/result-source";
 import type { TerritoryHelp } from "@/lib/territory-guidance";
+import { OfficialLinkText } from "@/components/OfficialLinkText";
 import { createFileRoute } from "@tanstack/react-router";
 import { guestId, guestNotice, guestLimitReply } from "@/lib/guest-limit";
 import { useServerFn } from "@tanstack/react-start";
@@ -650,7 +651,7 @@ function Home() {
                   <div key={i} className="ml-auto max-w-[85%] rounded-[22px] rounded-br-md border-[3px] border-ink bg-sky px-4 py-3 text-[15px] font-medium text-paper shadow-hard">{m.content}</div>
                 ) : (
                   <div key={i} className="max-w-[88%] whitespace-pre-line rounded-[22px] rounded-bl-md border-[3px] border-ink bg-soft px-4 py-3 text-[15px] font-medium shadow-hard">
-                    {m.content}
+                    <OfficialLinkText text={m.content} />
                     {i === messages.length - 1 && vars && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {VAR_LABELS.map(({ key, icon, label }) =>
@@ -740,7 +741,7 @@ function Home() {
             <p className="mt-1 text-sm text-ink/60">Where you are, what you need, and how you'd like to be seen.</p>
             <div ref={dialogLog} className="mt-4 max-h-64 space-y-2 overflow-y-auto" aria-live="polite">
               {messages.slice(-6).map((m, i) => (
-                <p key={i} className={m.role === "user" ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-ink px-4 py-2 text-sm text-paper" : "w-fit max-w-[85%] text-sm text-ink"}>{m.content}</p>
+                <p key={i} className={m.role === "user" ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-ink px-4 py-2 text-sm text-paper" : "w-fit max-w-[85%] text-sm text-ink"}>{m.role === "user" ? m.content : <OfficialLinkText text={m.content} />}</p>
               ))}
               {busy && <p className="text-sm text-ink/50">Thinking…</p>}
             </div>
