@@ -39,6 +39,14 @@ Phone
    Explanations come from fixed app text and the listing's own data, never invented.
 5. Phone keyboard and browser address bar: the chat fills the visible screen height, the message box stays just above the on-screen keyboard, the newest message stays visible while typing, and the top tab strip never hides under the browser's address bar as it shows or hides.
 
+6. Next steps for community options: when results include community providers, Next steps adds a "Contacting a community provider" group:
+   - Call the office: what to say (new patient, your need, VA referral or insurance), and questions to ask (accepting new patients, takes your coverage, wait time, telehealth).
+   - Email or message: shown only for providers whose listing has a confirmed email or contact form, using the existing confirmed-contact rule; never an invented address.
+   - If using VA community care: confirm an approved VA referral first, with the official VA link.
+7. "Write a portal message" button (on Next steps and on a selected clinic): drafts a short message asking for an appointment, based on the person's need, preferred times/format (in person or telehealth), coverage and facility. The person can edit it, copy it, or open the provider's confirmed email/contact page; the app never sends it.
+   - Matches how the person writes: for signed-in users, the tone (short or detailed, formal or casual) is learned from their own messages in their saved chats, and only a small style summary is used, never other chats' content. Guests get the style of the current chat only.
+   - Personal health details are only included if the person mentioned them in this chat; they can remove anything before copying. Private-search mode skips the saved-chat style.
+
 ## Unchanged
 Crisis/911 handling, "show results now?" consent, guest limits, different-options rules, Care Card rechecks, accessibility (keyboard tabs, announcements, focus), and the saved backup of the old layout.
 
@@ -47,4 +55,7 @@ Crisis/911 handling, "show results now?" consent, guest limits, different-option
 - `src/components/ResultsTabs.tsx`: support `orientation` (vertical/horizontal) with correct ARIA tablist arrow-key behaviour; tabs control the chat instead of panels.
 - `src/lib/screen-context.ts`: `describeScreen` returns a fuller, structured explanation per focus type, using provider fields already held (kind, distance label, phone, payment, need match, verification status) and the step/guide text; ambiguity prompt lists visible items. Button label "What am I looking at?"; the user message records what was asked about.
 - Mobile viewport: chat container `h-[100dvh]` with flex column; composer `sticky bottom-0` with `env(safe-area-inset-bottom)`; a small hook using `window.visualViewport` (resize/scroll) sets a CSS var for keyboard offset and keeps the last message scrolled into view on input focus; `interactive-widget=resizes-content` in the viewport meta.
+- Community contact steps: fixed text in a new `src/lib/community-steps.ts`; contact options reuse confirmed-contact checks from `persona-safety.ts`.
+- Portal message: new auth-optional server fn `draftPortalMessage` (Lovable AI Gateway, server-side provider) taking current need/prefs/facility and a style profile; signed-in style profile built server-side from the owner's search_history user messages (owner-scoped, MFA gate respected), reduced to tone traits only. Output shown in an editable textarea with Copy and confirmed-contact link. Guest calls stay within existing guest limits (deterministic template, no paid AI).
+- Tests: community steps appear only with community results; email step hidden without confirmed contact; style profile contains no message content; draft never invents contact details.
 - Tests: update existing route/results tests for inline results, add tests for tab-to-chat posting/no duplication, describeScreen detail per focus type and ambiguity, and live checks at 360/411px with focused input and at desktop width.
