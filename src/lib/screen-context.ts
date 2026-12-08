@@ -3,7 +3,7 @@
 export type ResultsTab = "options" | "steps" | "card";
 export type ResultsFilter = "all" | "va" | "community" | "telehealth";
 export type ScreenFocus =
-  | { type: "provider"; name: string; kind: string; place: string; distance: string | null; match: string | null; phone: string | null; payment?: string[] }
+  | { type: "provider"; name: string; kind: string; place: string; distance: string | null; match: string | null; phone: string | null; payment?: string[]; verified?: boolean; website?: boolean }
   | { type: "facility"; name: string; found: boolean }
   | { type: "step"; number: number; title: string; detail: string }
   | { type: "care_card" }
@@ -39,23 +39,27 @@ export function describeScreen(ctx: ScreenContext | null): string {
   if (!ctx) return "Right now there's just our chat on screen. Once you see your results, you can tap a listing or a step and ask me \"what is this?\".";
   const f = ctx.focus;
   if (f?.type === "provider") {
+    const va = /\bVA\b|Vet Center/.test(f.kind);
     return [
       `You're looking at ${f.name}, a ${f.kind} listing in ${f.place || "your area"}.`,
-      f.match ? `${f.match}.` : null,
-      f.distance ? `${f.distance}.` : null,
-      f.phone ? `Its listed phone is ${f.phone}.` : null,
-      "The source listing was checked, but appointments, specific services and coverage aren't confirmed. Call them to confirm before you go.",
-      "Would you like to know how to ask about appointments or insurance?",
-    ].filter(Boolean).join(" ");
+      va ? "It's part of VA, so VA health care rules and your VA eligibility apply." : "It's a community (non-VA) provider. If you want VA to pay, you'd usually need an approved VA community care referral first.",
+      f.match ? `Need: ${f.match}.` : null,
+      f.distance ? `Distance: ${f.distance}. It's a straight-line estimate, not driving distance.` : null,
+      f.phone ? `Phone: ${f.phone}, as listed by its source.` : "No phone is listed by its source.",
+      f.payment?.length ? `Payment the source lists: ${f.payment.join(", ")}. Coverage still needs confirming with the office.` : "Its source doesn't list payment types, so ask about coverage when you call.",
+      f.verified === false ? "This listing needs review: its latest source check didn't confirm it." : "Its source listing was checked recently, but that doesn't confirm appointments, specific services or coverage.",
+      f.website ? "It has its own website, where you may find a contact form or patient portal." : null,
+      "Next step: call and ask if they're taking new patients, take your coverage, and whether you need a referral.",
+    ].filter(Boolean).join("\n");
   }
   if (f?.type === "facility") {
     return f.found
       ? `That's your VA facility, ${f.name}, from its official VA.gov listing. If it isn't the one you use, tap "Not my facility? Change it".`
       : `That's the facility name you gave, ${f.name}. We couldn't match it to a VA.gov listing yet, so no address or phone is shown. Try its full name or the city it's in.`;
   }
-  if (f?.type === "step") return `That's step ${f.number}: ${f.title}. ${f.detail} It comes from an official VA.gov page, linked under the step.`;
+  if (f?.type === "step") return `You're looking at step ${f.number}: ${f.title}.\n${f.detail}\nWhy it matters: the steps are in the order VA uses, so finishing this one makes the next one possible.\nThis comes from an official VA.gov page, linked under the step with the date it was last checked.`;
   if (f?.type === "care_card" || (!f && ctx.tab === "card")) {
-    return "That's your Care Card: a one-page summary of your care options, your VA facility and next steps that you can print or download as a PDF to bring to an appointment. It's checked again before printing.";
+    return "You're looking at your Care Card.\nIt's a one-page summary of your care options, your VA facility and next steps, with phone numbers and source links.\nYou can print it or download it as a PDF to bring to an appointment. Its sources are checked again before printing, and anything that can't be confirmed is labeled.\nBelow it is appointment prep: facts from official VA.gov pages about what to bring and ask.";
   }
   if (f?.type === "prep") return "That links to appointment preparation: facts from official VA.gov pages on eligibility, referrals and urgent care, checked against the live pages before they're shown.";
   if (ctx.tab === "steps") {
@@ -64,7 +68,7 @@ export function describeScreen(ctx: ScreenContext | null): string {
     return parts.length ? `This tab shows your next steps. Which part do you mean: ${list(parts)}?` : "This tab shows next steps for your search. There aren't extra VA steps for this search.";
   }
   if (ctx.visible.length === 1) return `You're looking at one care option, ${ctx.visible[0]}. Tap it and ask again for details, or ask me something specific about it.`;
-  if (ctx.visible.length) return `You're looking at your ${ctx.visible.length} care options. Are you asking about ${list(ctx.visible.slice(0, 3))}${ctx.visible.length > 3 ? ", another listing" : ""}, or how the distance and source labels work? You can also tap a listing and ask again.`;
+  if (ctx.visible.length) return `You're looking at your ${ctx.visible.length} care options${ctx.filter !== "all" ? ` (filtered to ${ctx.filter === "va" ? "VA" : ctx.filter})` : ""}, closest first when you gave a location.\nEach card shows whether VA or community runs it, whether its listing names your need, its phone and the source it came from. "Needs review" means its latest source check didn't confirm it.\nAre you asking about ${list(ctx.visible.slice(0, 3))}${ctx.visible.length > 3 ? ", another listing" : ""}, or how the distance and source labels work? You can also tap a listing and ask again.`;
   return "No care options match this filter. Try \"All\" to see every option.";
 }
 

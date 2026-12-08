@@ -28,7 +28,10 @@ import { updateGuestCounter } from "@/lib/guest-counter";
 import { careCriteriaChanged } from "@/lib/care-display";
 import { CareResultCard } from "@/components/CareResultCard";
 import { CallLink } from "@/components/CallLink";
-import { ResultsTabs } from "@/components/ResultsTabs";
+import { ResultsTabs, SectionRail } from "@/components/ResultsTabs";
+import { communitySteps, onlineContacts } from "@/lib/community-steps";
+import { PortalMessageDraft } from "@/components/PortalMessageDraft";
+import { useVisualViewportVars } from "@/hooks/useVisualViewport";
 import { isVaKind } from "@/lib/care-rules";
 import { careDistance } from "@/lib/care-display";
 import { describeScreen, isScreenQuestion, isScreenPointer, screenSummary, type ResultsFilter, type ResultsTab, type ScreenContext, type ScreenFocus } from "@/lib/screen-context";
@@ -48,7 +51,12 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Msg = { role: "user" | "assistant"; content: string; section?: ResultsTab };
+const SECTION_INTRO: Record<ResultsTab, string> = {
+  options: "Here are your care options.",
+  steps: "Here are your next steps.",
+  card: "Here's your Care Card and appointment prep.",
+};
 
 const VAR_LABELS: { key: keyof Variables; icon: string; label: string }[] = [
   { key: "location", icon: "📍", label: "Location" },
@@ -140,7 +148,7 @@ function Home() {
   const screen: ScreenContext | null = workspace ? {
     tab, filter, focus,
     visible: tab === "options" ? shownResults.map((r) => r.name) : [],
-    steps: tab === "steps" ? guideSteps.map((s) => s.title) : [],
+    steps: tab === "steps" ? [...guideSteps.map((s) => s.title), ...communitySteps(visibleResults ?? [], false).map((s) => s.title)] : [],
     facility: tab === "steps" && myFacility ? myFacility.name : null,
   } : null;
   const viewing = !focus ? (tab === "options" ? `${shownResults.length} care options` : tab === "steps" ? "Next steps" : "Care Card & prep")
@@ -149,11 +157,30 @@ function Home() {
     const m = needMatch(vars?.need ?? null, r);
     setFocus({ type: "provider", name: r.name, kind: r.kind, place: [r.city, r.state].filter(Boolean).join(", "), phone: r.phone ?? null, payment: r.payment,
       distance: careDistance(r.distance_miles, vars?.location ?? null, r.geo_estimated),
+      verified: r.verified, website: !!r.provider_website && r.homepageCheck?.status === "working",
       match: m ? (m.matched ? `Its listing names your need, ${m.label}` : `Its listing doesn't name ${m.label}, so call to ask`) : null });
   }
   function askScreen() {
-    setMessages((m) => [...m, { role: "user", content: "What is this?" }, { role: "assistant", content: describeScreen(screen) }]);
+    setMessages((m) => [...m, { role: "user", content: `What am I looking at? (${viewing})` }, { role: "assistant", content: describeScreen(screen) }]);
   }
+  useVisualViewportVars();
+  const chatTopRef = useRef<HTMLDivElement>(null);
+  const resultsAnchor = useRef<HTMLDivElement>(null);
+  const lastSection = (() => { for (let i = messages.length - 1; i >= 0; i--) { const sec = messages[i]?.section; if (sec) return { i, sec }; } return null; })();
+  // Results show once, inside the chat, right after the newest section message (or the latest reply for reopened chats).
+  const resultsAt = workspace ? (lastSection?.i ?? messages.length - 1) : -1;
+  function openSection(t: ResultsTab) {
+    setTab(t); setFocus(t === "card" ? { type: "care_card" } : null);
+    if (lastSection?.sec !== t) setMessages((m) => [...m, { role: "assistant", content: SECTION_INTRO[t], section: t }]);
+    requestAnimationFrame(() => resultsAnchor.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
+  }
+  const community = communitySteps(visibleResults ?? [], vars?.va_vs_community === "va" || /\bva\b/i.test(vars?.payment ?? ""));
+  const portalProvider = focus?.type === "provider" ? focus.name : null;
+  const portalWebsite = (() => { const all = onlineContacts(visibleResults ?? []); return (portalProvider ? all.find((c) => c.name === portalProvider) : all.length === 1 ? all[0] : undefined)?.url ?? null; })();
+  const portal = <PortalMessageDraft signedIn={!!user} usePastChats={!privateMode} provider={portalProvider} website={portalWebsite}
+    need={vars?.need ?? null} format={vars?.care_format ?? null} payment={vars?.payment ?? null}
+    vaReferral={vars?.va_vs_community === "va" && focus?.type === "provider" && !/\bVA\b|Vet Center/.test(focus.kind)}
+    chat={messages.filter((m) => m.role === "user").map((m) => m.content)} />;
   const savedAnswers = Object.entries(prefs ?? {}).filter(([, value]) => value != null && value !== "");
   useEffect(() => {
     setCard(visibleResults?.length ? { facility: myFacility, results: visibleResults, stage: vaStage, facilityUnknown, location: vars?.location ?? null } : null);
@@ -181,6 +208,8 @@ function Home() {
       hasRenderedMessages.current = true;
       return;
     }
+    // With results in the chat the page scrolls; show the newest reply unless a section was just opened.
+    if (workspace) { if (!messages.at(-1)?.section) endRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }); return; }
     const box = endRef.current?.parentElement; if (box) box.scrollTop = box.scrollHeight;
   }, [messages]);
   const { h } = Route.useSearch();
@@ -220,6 +249,7 @@ function Home() {
     setReplacementOffer([]);
     setSavedCheckNote(null);
     setResults(out.results);
+    if (out.results.length) setMessages((m) => m.map((x, i) => (i === m.length - 1 && x.role === "assistant" ? { ...x, section: "options" as const } : x)));
     setTab("options"); setFilter("all"); setFocus(null);
     out.results.forEach((r) => shownIds.current.add(r.id));
     setOfficialResources(out.officialResources ?? []);
@@ -333,7 +363,7 @@ function Home() {
     setPending(null);
     setBusy(true);
     try {
-      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: different ? [...shownIds.current] : [], ...(workspace && screenSummary(screen) ? { uiContext: screenSummary(screen) } : {}) } });
+      const out = await run({ data: { guestId: user ? undefined : guestId(), messages: next.slice(1).map(({ role, content }) => ({ role, content })), prefs: mergeSearchPrefs(quiz, prefs), excludeIds: different ? [...shownIds.current] : [], ...(workspace && screenSummary(screen) ? { uiContext: screenSummary(screen) } : {}) } });
       if (!user) updateGuestCounter(out.guestRemaining, out.guestResetAt);
       // Corrected their VA facility after seeing results: refresh the results right away, no extra question.
       const newFac = out.variables.va_facility;
@@ -417,7 +447,7 @@ function Home() {
               }}>Not now</Button>
             </div>
           </div>}
-          {visibleResults && visibleResults.length > 0 && <div className="mt-5"><ResultsTabs label="Your results" active={tab} onChange={(t) => { setTab(t); setFocus(t === "card" ? { type: "care_card" } : null); }} tabs={[
+          {visibleResults && visibleResults.length > 0 && <div className="mt-5"><ResultsTabs panelsOnly label="Your results" active={tab} onChange={openSection} tabs={[
             { id: "options", label: `Care options (${visibleResults.length})`, panel: <>
               <p className="text-sm text-ink/75">Source checks do not confirm an appointment, a specific service or coverage. Confirm with the facility before you go.</p>
               {unmatchedNeed && <p role="note" className="mt-4 border-l-4 border-ink bg-sun p-4 text-sm font-semibold">
@@ -439,6 +469,7 @@ function Home() {
                 {shownResults.map((r) => <CareResultCard key={r.id} result={r} need={vars?.need ?? null} location={vars?.location ?? null} messaging={messaging} compact={view === "compact"}
                   selected={focus?.type === "provider" && focus.name === r.name} onSelect={() => selectProvider(r)} observe={(element) => replacementViews.current?.observe(element)} />)}
               </div>
+              {focus?.type === "provider" && <div className="mt-4">{portal}</div>}
               <ProviderMatcher candidates={visibleResults} payment={vars?.payment ?? null} />
             </> },
             { id: "steps", label: `Next steps${stepCount ? ` (${stepCount})` : ""}`, panel: <>
@@ -502,7 +533,25 @@ function Home() {
               </ul>
             </section>
               )}
-              {!stepCount && !officialResources.length && <p className="text-sm text-ink/75">No extra steps for this search. Call the options you like to confirm appointments and coverage, or ask the Navigator what to do next.</p>}
+              {community.length > 0 && (
+            <section aria-labelledby="community-steps" className="mt-6 rounded-[26px] border-[3px] border-ink bg-skytint p-5 shadow-hard-lg sm:p-7">
+              <h3 id="community-steps" className="font-display text-2xl font-bold">Contacting a community provider</h3>
+              <ol className="mt-4 space-y-4">
+                {community.map((c, i) => (
+                  <li key={c.title} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-ink bg-paper font-bold">{i + 1}</span>
+                    <div className="min-w-0">
+                      <p className="font-bold">{c.title}</p>
+                      <p className="mt-1 text-sm text-ink/75">{c.detail}</p>
+                      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-bold underline">{c.linkLabel}<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-5">{portal}</div>
+            </section>
+              )}
+              {!stepCount && !officialResources.length && !community.length && <p className="text-sm text-ink/75">No extra steps for this search. Call the options you like to confirm appointments and coverage, or ask the Navigator what to do next.</p>}
             </> },
             { id: "card", label: "Care Card & prep", panel: <>
               <div onClickCapture={() => setFocus({ type: "care_card" })}><CareCard facility={myFacility} results={visibleResults} stage={vaStage} facilityUnknown={facilityUnknown} location={vars?.location ?? null} /></div>
@@ -568,7 +617,7 @@ function Home() {
   return (
     <div className="min-h-dvh bg-cream text-ink">
       <SiteHeader />
-      <main id="main" className={workspace ? "pb-28 lg:pb-0" : undefined}>
+      <main id="main">
 
       {crisis && medical && (
         <div role="alert" className="border-b-[3px] border-ink bg-coral px-4 py-5 text-paper sm:px-6">
@@ -601,7 +650,12 @@ function Home() {
       )}
 
       <section className="mx-auto max-w-7xl px-4 pt-5 pb-8 sm:px-6 lg:px-8 lg:pt-12 lg:pb-16">
-        <div className={`grid items-start gap-4 ${workspace ? "lg:grid-cols-[minmax(340px,400px)_minmax(0,1fr)] lg:gap-8" : "lg:grid-cols-[1.05fr_1fr] lg:gap-10"}`}>
+        <div className={`grid items-start gap-4 ${workspace ? "lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6" : "lg:grid-cols-[1.05fr_1fr] lg:gap-10"}`}>
+          {workspace && <SectionRail active={tab} onChange={openSection} onExplain={askScreen} busy={busy} viewing={viewing} tabs={[
+            { id: "options", label: `Care options (${visibleResults?.length ?? 0})` },
+            { id: "steps", label: `Next steps${stepCount + community.length ? ` (${stepCount + community.length})` : ""}` },
+            { id: "card", label: "Care Card & prep" },
+          ]} />}
           {!workspace && (
           <div className="min-w-0">
             <span className="hidden rounded-full border-[3px] border-ink bg-skytint px-4 py-1.5 text-xs font-bold uppercase lg:inline-block">Free care navigator</span>
@@ -623,7 +677,7 @@ function Home() {
             </p>
           </div>
           )}
-          <div id="chat" className={`min-w-0 ${workspace ? "hidden lg:sticky lg:top-4 lg:block" : ""} rounded-[22px] border-[3px] border-ink bg-paper shadow-hard-lg sm:rounded-[30px] sm:shadow-[8px_8px_0_var(--ink)]`}>
+          <div id="chat" ref={chatTopRef} className={`min-w-0 rounded-[22px] border-[3px] border-ink bg-paper shadow-hard-lg sm:rounded-[30px] sm:shadow-[8px_8px_0_var(--ink)]`}>
             <div className="flex items-center gap-3 border-b-[3px] border-ink px-4 py-3 sm:px-6">
               <span className="grid h-10 w-10 place-items-center rounded-full border-[3px] border-ink bg-coral text-lg font-bold text-paper">N</span>
               <div>
@@ -645,8 +699,8 @@ function Home() {
                 <Button asChild variant="link" className="h-auto min-h-11 whitespace-normal"><Link to="/account">Edit saved answers</Link></Button>
               </div>
             </details>}
-            <div className={`max-h-[min(220px,30dvh)] space-y-4 overflow-y-auto px-4 py-4 sm:px-6 ${workspace ? "lg:max-h-[calc(100dvh-24rem)]" : "lg:max-h-[min(420px,55dvh)]"}`} aria-live="polite">
-              {messages.map((m, i) =>
+            <div className={`space-y-4 px-4 py-4 sm:px-6 ${workspace ? "" : "max-h-[min(220px,30dvh)] overflow-y-auto lg:max-h-[min(420px,55dvh)]"}`} aria-live="polite">
+              {messages.map((m, i) => <div key={i} className="contents">{
                 m.role === "user" ? (
                   <div key={i} className="ml-auto max-w-[85%] rounded-[22px] rounded-br-md border-[3px] border-ink bg-sky px-4 py-3 text-[15px] font-medium text-paper shadow-hard">{m.content}</div>
                 ) : (
@@ -669,17 +723,19 @@ function Home() {
                       </div>
                     )}
                   </div>
-                ),
-              )}
+                )}
+                {i === resultsAt && <div ref={resultsAnchor} className="scroll-mt-32 lg:scroll-mt-6" role="region" aria-label="Your results in the chat">{resultsBody}</div>}
+              </div>)}
               {pending && !busy && (
                 <Button type="button" onClick={reveal} className="h-auto min-h-11 whitespace-normal rounded-full border-[3px] border-ink bg-sun px-4 py-2 text-sm font-bold text-ink shadow-hard"><span aria-hidden="true">👀</span>Show my results</Button>
               )}
               {busy && <div className="w-fit rounded-[22px] border-[3px] border-ink bg-soft px-4 py-3 text-sm font-semibold">Searching sources…</div>}
-              <div ref={endRef} />
+              <div ref={endRef} className="scroll-mb-40" />
             </div>
-            {workspace && <div className="flex flex-wrap items-center gap-2 border-t-2 border-ink bg-soft px-4 py-2 text-xs font-semibold sm:px-6">
-              <span className="min-w-0 grow" aria-live="polite">Viewing: {viewing}</span>
-              <Button type="button" variant="outline" disabled={busy} className="h-auto min-h-11 rounded-full border-2 border-ink px-3 py-1 text-xs font-bold" onClick={askScreen}>What is this?</Button>
+            <div className={workspace ? "sticky z-30 rounded-b-[19px] bg-paper sm:rounded-b-[27px]" : undefined} style={workspace ? { bottom: "calc(var(--kb, 0px) + env(safe-area-inset-bottom))" } : undefined}>
+            {workspace && <div className="flex flex-wrap items-center gap-2 border-t-2 border-ink bg-soft px-4 py-2 text-xs font-semibold sm:px-6 lg:hidden">
+              <span className="min-w-0 grow truncate" aria-live="polite">Viewing: {viewing}</span>
+              <Button type="button" variant="outline" disabled={busy} className="h-auto min-h-11 rounded-full border-2 border-ink px-3 py-1 text-xs font-bold" onClick={askScreen}>What am I looking at?</Button>
             </div>}
             <form onSubmit={send} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t-[3px] border-ink px-4 py-4 sm:gap-3 sm:px-6">
               <label htmlFor="msg" className="sr-only">Describe your situation</label>
@@ -700,6 +756,7 @@ function Home() {
               />
                <Button ref={sendRef} disabled={busy} className="h-auto min-h-11 shrink-0 rounded-full border-[3px] border-ink bg-mint px-4 py-2.5 text-sm font-bold text-paper shadow-hard disabled:opacity-60 sm:px-5">Send →</Button>
             </form>
+            </div>
             {user && (
               <label className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold sm:px-6">
                 <input type="checkbox" checked={privateMode} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-current" />
@@ -711,7 +768,6 @@ function Home() {
               <Link to="/questionnaire" className="underline">{Object.keys(quiz).length ? "Edit answers" : "Answer a few quick questions first"}</Link>
             </p>
           </div>
-          {workspace && <div className="min-w-0">{resultsBody}</div>}
         </div>
       </section>
 
@@ -719,22 +775,12 @@ function Home() {
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">{resultsBody}</div>
       </section>}
 
-      {workspace && !focused && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t-[3px] border-ink bg-paper px-3 py-2 shadow-hard lg:hidden" role="region" aria-label="Chat with Navigator">
-          <p className="truncate text-xs font-semibold" aria-live="polite">💬 Viewing: {viewing}</p>
-          <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-            <Button type="button" variant="outline" disabled={busy} className="h-auto min-h-11 rounded-full border-2 border-ink px-3 text-xs font-bold" onClick={() => { askScreen(); setFocused(true); }}>What is this?</Button>
-            <Button type="button" className="h-auto min-h-11 rounded-full border-2 border-ink bg-mint text-sm font-bold text-paper" onClick={() => setFocused(true)}>Ask the Navigator…</Button>
-          </div>
-        </div>
-      )}
-
       {focused && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/60 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="msg-big-title" onKeyDown={trapDialogKeys} onClick={() => setFocused(false)}>
+        <div className="fixed inset-x-0 z-50 grid place-items-center overflow-y-auto bg-ink/60 p-3 backdrop-blur-sm sm:p-6" style={{ top: "var(--vvt, 0px)", height: "var(--vvh, 100dvh)" }} role="dialog" aria-modal="true" aria-labelledby="msg-big-title" onKeyDown={trapDialogKeys} onClick={() => setFocused(false)}>
           <form
             onSubmit={send}
             onClick={(e) => e.stopPropagation()}
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-[22px] border-[3px] border-ink bg-paper p-4 shadow-hard-lg animate-in zoom-in-95 fade-in duration-200 sm:max-h-[calc(100dvh-3rem)] sm:rounded-[30px] sm:p-6 sm:shadow-[10px_10px_0_var(--ink)]"
+            className="my-auto max-h-[calc(var(--vvh,100dvh)-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-[22px] border-[3px] border-ink bg-paper p-4 shadow-hard-lg animate-in zoom-in-95 fade-in duration-200 sm:max-h-[calc(100dvh-3rem)] sm:rounded-[30px] sm:p-6 sm:shadow-[10px_10px_0_var(--ink)]"
           >
             <label id="msg-big-title" htmlFor="msg-big" className="font-display text-xl font-bold sm:text-2xl">Tell us what's going on</label>
             {!user && <GuestSearchCounter />}

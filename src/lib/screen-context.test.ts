@@ -16,7 +16,7 @@ describe("screen questions", () => {
   it("answers about the selected listing without claiming appointments", () => {
     const reply = describeScreen({ ...base, focus: { type: "provider", name: "DeKalb Counseling", kind: "Community", place: "Decatur, GA", distance: null, match: null, phone: "404-555-0100" } });
     expect(reply).toMatch(/DeKalb Counseling/);
-    expect(reply).toMatch(/aren't confirmed/);
+    expect(reply).toMatch(/doesn't confirm appointments/);
   });
   it("asks which step on the next-steps tab", () => {
     expect(describeScreen({ ...base, tab: "steps", steps: ["Apply", "Register"] })).toMatch(/Which part do you mean/);
