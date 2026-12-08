@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedbackSchema, overLimit, isQuestionKind, FEEDBACK_HOURLY_LIMIT } from "./feedback";
+import { questionLimitResult, feedbackSchema, overLimit, isQuestionKind, FEEDBACK_HOURLY_LIMIT } from "./feedback";
 
 describe("feedback and contact-question rules", () => {
   it("requires a message and caps it at 2,000 characters", () => {
@@ -30,5 +30,21 @@ describe("feedback and contact-question rules", () => {
     expect(FEEDBACK_HOURLY_LIMIT).toBe(5);
     expect(overLimit(4)).toBe(false);
     expect(overLimit(5)).toBe(true);
+  });
+});
+
+describe("question contact limits", () => {
+  const t = "2026-12-08T10:00:00.000Z";
+  it("allows a 3rd question in an hour and blocks the 4th", () => {
+    expect(questionLimitResult(2, 2, t, t).limited).toBe(false);
+    const r = questionLimitResult(3, 3, t, t);
+    expect(r.limited && r.window).toBe("hour");
+    expect(r.retryAt).toBe("2026-12-08T11:00:00.000Z");
+  });
+  it("allows a 6th question in a day and blocks the 7th", () => {
+    expect(questionLimitResult(0, 5, null, t).limited).toBe(false);
+    const r = questionLimitResult(0, 6, null, t);
+    expect(r.window).toBe("day");
+    expect(r.retryAt).toBe("2026-12-09T10:00:00.000Z");
   });
 });

@@ -100,9 +100,10 @@ function FeedbackPage() {
               <label htmlFor="fb-company">Leave this field empty</label>
               <input id="fb-company" value={trap} onChange={(e) => setTrap(e.target.value)} tabIndex={-1} autoComplete="off" />
             </div>
+            {asking && <p className="text-sm text-ink/75">You can send up to 3 questions per hour and 6 per day.</p>}
             {(err || m.error || m.data?.limited) && (
               <p role="alert" className="font-semibold text-coral">
-                {err || (m.data?.limited ? "You've sent several messages in the last hour. Please try again later." : "Your message couldn't be sent. Please try again.")}
+                {err || (m.data?.limited ? limitMessage(m.data.window, m.data.retryAt) : "Your message couldn't be sent. Please try again.")}
               </p>
             )}
             <Button type="submit" className="min-h-11" disabled={m.isPending}>{m.isPending ? "Sending…" : asking ? "Send question" : "Send feedback"}</Button>
@@ -112,4 +113,10 @@ function FeedbackPage() {
       <CrisisBar />
     </div>
   );
+}
+
+function limitMessage(window: "hour" | "day" | null | undefined, retryAt: string | null | undefined) {
+  const when = retryAt ? ` You can send another after ${new Date(retryAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : " Please try again later.";
+  if (window === "day") return "You've reached the limit of 6 questions per day." + when;
+  return "You've reached the hourly message limit." + when;
 }

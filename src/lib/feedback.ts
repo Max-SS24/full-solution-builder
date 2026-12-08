@@ -33,4 +33,11 @@ export type FeedbackInput = z.input<typeof feedbackSchema>;
 
 export const kindLabel = (k: string) => FEEDBACK_KINDS.find(([v]) => v === k)?.[1] ?? k;
 export const isQuestionKind = (kind: string): kind is "question" | "care" => kind === "question" || kind === "care";
+export const QUESTION_LIMITS = { hour: 3, day: 6 } as const;
+/** Questions email the owner, so they get a stricter per-sender cap: 3/hour and 6/rolling day. */
+export function questionLimitResult(hourCount: number, dayCount: number, oldestHour: string | null, oldestDay: string | null) {
+  if (dayCount >= QUESTION_LIMITS.day) return { limited: true as const, window: "day" as const, retryAt: oldestDay ? new Date(Date.parse(oldestDay) + 86400_000).toISOString() : null };
+  if (hourCount >= QUESTION_LIMITS.hour) return { limited: true as const, window: "hour" as const, retryAt: oldestHour ? new Date(Date.parse(oldestHour) + 3600_000).toISOString() : null };
+  return { limited: false as const, window: null, retryAt: null };
+}
 export const overLimit = (recent: number) => recent >= FEEDBACK_HOURLY_LIMIT;

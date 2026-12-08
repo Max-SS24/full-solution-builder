@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { feedbackSchema, isQuestionKind, overLimit } from "./feedback";
+import { feedbackSchema, isQuestionKind, overLimit, questionLimitResult } from "./feedback";
 
 // Public endpoint: anyone may send feedback or a question; only admins can read it (RLS).
 export const submitFeedback = createServerFn({ method: "POST" })
@@ -15,7 +15,15 @@ export const submitFeedback = createServerFn({ method: "POST" })
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const since = new Date(Date.now() - 3600_000).toISOString();
     const { count } = await supabaseAdmin.from("feedback").select("id", { count: "exact", head: true }).eq("sender_hash", hash).gte("created_at", since);
-    if (overLimit(count ?? 0)) return { saved: false, limited: true };
+    if (overLimit(count ?? 0)) return { saved: false, limited: true, window: "hour" as const, retryAt: null };
+    if (isQuestionKind(data.kind)) {
+      const dayAgo = new Date(Date.now() - 86400_000).toISOString();
+      const { data: rows } = await supabaseAdmin.from("feedback").select("created_at").eq("sender_hash", hash).in("kind", ["question", "care"]).gte("created_at", dayAgo).order("created_at", { ascending: true });
+      const list = rows ?? [];
+      const hourRows = list.filter((r) => r.created_at >= since);
+      const check = questionLimitResult(hourRows.length, list.length, hourRows[0]?.created_at ?? null, list[0]?.created_at ?? null);
+      if (check.limited) return { saved: false, limited: true, window: check.window, retryAt: check.retryAt };
+    }
     const { data: saved, error } = await supabaseAdmin.from("feedback").insert({
       kind: data.kind,
       message: data.message,

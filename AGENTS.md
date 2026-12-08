@@ -44,3 +44,4 @@
 - In-person searches with a location show straight-line miles from the area center (wantsDistance/withDistances in care-rules.ts); no location → no miles (hideUnaskedDistances); listings without directory coordinates get a ZIP-center estimate saved with geo_estimated, never an invented distance.
 - MFA recovery codes: hashed only, service_role table; redeem needs password session + fresh proof, rate limited, clears via mfa_sessions.
 - Route changes announce the page and focus main h1 (RouteAnnouncer); mains id="main".
+- Questions limited to 3/hour, 6/day per sender (questionLimitResult in src/lib/feedback.ts) — caps owner emails.
