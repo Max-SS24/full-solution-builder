@@ -15,3 +15,14 @@ describe("guided search keeps care preferences out of the location", () => {
     expect(fallbackExtract("St. Louis, MO").location).toBe("St. Louis, MO");
   });
 });
+
+describe("one-on-one VA care is not a place", () => {
+  it("keeps Decatur, GA when the message says one-on-one VA care", async () => {
+    const { fallbackExtract } = await import("@/lib/navigator.functions");
+    expect(fallbackExtract("I'm in Decatur, GA and want one-on-one VA care for PTSD in person").location).toBe("Decatur, GA");
+  });
+  it("still reads Richmond, VA", async () => {
+    const { fallbackExtract } = await import("@/lib/navigator.functions");
+    expect(fallbackExtract("I live in Richmond, VA").location).toBe("Richmond, VA");
+  });
+});

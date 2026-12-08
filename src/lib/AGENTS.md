@@ -26,3 +26,4 @@
 - Signed-in questions about on-screen results (isAboutScreen: uiContext + question intent, no change words) are answered without re-searching, clearing results or re-asking consent; pointer + specific question ("referral for this clinic?") goes to the AI, guests keep the local summary.
 - Referral rules the assistant states come only from fixed official TRICARE/VA facts in src/lib/referral-facts.ts (added to the prompt when a message asks about referrals); the selected listing summary includes the payment types its source lists.
 - Assistant replies link only allowlisted official hosts (src/lib/official-links.ts); other URLs stay plain text to avoid AI-invented links.
+- Registered-at-VA with no facility: auto-offer 6 nearest VA locations from the ZIP or city/state (nearbyOffer); a ZIP alone becomes the location via listings or OSM reverse lookup; 'one-on-one VA care' is never a place.

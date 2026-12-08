@@ -43,9 +43,12 @@ export function placeLabel(p: FacilityPlace): string {
   return p.zip ?? `${p.city}, ${p.state}`;
 }
 
-export function candidatesReply(p: FacilityPlace, list: FacilityCandidate[]): string {
-  if (!list.length) return `I couldn't find VA locations near ${placeLabel(p)}. What's the name of the facility or clinic, or another nearby city?`;
+export function candidatesReply(p: FacilityPlace, list: FacilityCandidate[], fromLocation = false): string {
+  if (!list.length) return fromLocation
+    ? `Which VA facility are you registered at? I couldn't find VA locations near ${placeLabel(p)}, so you can type the facility's name or your ZIP code, or say you don't know.`
+    : `I couldn't find VA locations near ${placeLabel(p)}. What's the name of the facility or clinic, or another nearby city?`;
   const lines = list.map((c, i) => `${i + 1}. ${c.name}${c.address ? ` — ${c.address}` : ""}${c.distance_miles != null ? ` (${c.distance_miles.toFixed(1)} mi)` : ""}`);
+  if (fromLocation) return `Which VA facility are you registered at? Here are ${list.length} VA locations near ${placeLabel(p)}. ${PICK_MARK}\n${lines.join("\n")}\nReply with the number, say "none of these", or type a different ZIP code.`;
   return `I found these VA locations near ${placeLabel(p)}. ${PICK_MARK}\n${lines.join("\n")}\nReply with the number, or say "none of these".`;
 }
 
@@ -55,7 +58,7 @@ export function offeredNames(prevBot: string): string[] {
   return [...prevBot.matchAll(/^\d\.\s+(.+?)(?:\s+—\s+.*|\s+\([\d.]+ mi\))?$/gm)].map((m) => m[1]!.trim());
 }
 
-const ORD: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, one: 1, two: 2, three: 3, four: 4 };
+const ORD: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5, "6th": 6, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 /** The person's choice from the list: a name, "none", or null when unclear. */
 export function pickCandidate(answer: string, names: string[]): string | "none" | null {
   if (!names.length) return null;

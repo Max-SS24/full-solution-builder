@@ -51,6 +51,23 @@ export async function geocode(city: string, state: string): Promise<{ lat: strin
 }
 
 /** Geocode a 5-digit U.S. ZIP code. */
+const zipPlaces = new Map<string, string | null>();
+/** "City, ST" for a U.S. ZIP (OpenStreetMap), cached per worker; null when unknown. */
+export async function zipPlace(zip: string): Promise<string | null> {
+  if (zipPlaces.has(zip)) return zipPlaces.get(zip)!;
+  const { US_AREAS } = await import("./us-areas");
+  const g = await geocodeZip(zip);
+  if (!g) return null;
+  const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${g.lat}&lon=${g.lon}&format=json&zoom=14&addressdetails=1`, { headers: UA });
+  if (!r.ok) return null;
+  const a = ((await r.json()) as { address?: Record<string, string> }).address;
+  const code = Object.entries(US_AREAS).find(([, n]) => n.toLowerCase() === (a?.["state"] ?? "").toLowerCase())?.[0];
+  const city = a?.["city"] ?? a?.["town"] ?? a?.["village"] ?? a?.["hamlet"] ?? a?.["suburb"];
+  const out = code && city ? `${city}, ${code}` : null;
+  zipPlaces.set(zip, out);
+  return out;
+}
+
 export async function geocodeZip(zip: string): Promise<{ lat: string; lon: string } | null> {
   return cachedGeo(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=US&format=json&limit=1`);
 }

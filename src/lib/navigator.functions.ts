@@ -128,7 +128,7 @@ const NEED_PATTERNS: [string, RegExp][] = [
   ["trauma", /\b(trauma|abuse|assault|accident|can'?t shake)/],
 ];
 
-export const NOT_CITY_RE = /^(want|wants|need|needs|prefer|care|community|va|therapy|counseling|help|please|person|telehealth|video|online|group|only|private|civilian|both|either)$/i;
+export const NOT_CITY_RE = /^(want|wants|need|needs|prefer|care|community|va|therapy|counseling|help|please|person|telehealth|video|online|group|groups|one|session|sessions|only|private|civilian|both|either)$/i;
 export function fallbackExtract(text: string): Variables {
   const t = text.toLowerCase();
   const pick = <T extends string>(opts: T[]) => opts.find((o) => t.includes(o)) ?? null;
@@ -142,6 +142,10 @@ export function fallbackExtract(text: string): Variables {
     all.forEach((w, i) => { if (stop.test(w)) cut = i; });
     const words = all.slice(cut + 1);
     // A care preference or sentence end is never a city name ("I want community care. In person" is not "…, IN").
+    // "one-on-one VA care" is not a place: skip hyphenated fragments and "VA" used as the care system.
+    const at = m.index ?? 0;
+    if (at > 0 && text[at - 1] === "-") continue;
+    if (/^va$/i.test(m[2] ?? "") && /^\s+(care|health|clinic|facility|benefits|hospital|medical|system)\b/i.test(text.slice(at + m[0].length))) continue;
     if (words.some((w) => /[!?]$/.test(w) || (/\.$/.test(w) && w.length > 3) || NOT_CITY_RE.test(w))) continue;
     const code = (m[2] ?? "").toUpperCase();
     // Short codes that are also common words (VA, AS, IN, ME...) need a comma, e.g. "Pago Pago, AS".
@@ -319,6 +323,17 @@ export const navigate = createServerFn({ method: "POST" })
     }
 
     if (holdFacility) variables.va_facility = null;
+    // A ZIP on its own counts as their location (answer to "city and state (or ZIP)").
+    const typedZip = data.messages.filter((m) => m.role === "user").map((m) => m.content.match(/\b(\d{5})(?:-\d{4})?\b/)?.[1]).filter(Boolean).at(-1);
+    if (!variables.location && typedZip) {
+      try {
+        // Our own VA/community listings name the ZIP's city; otherwise the nearest town from OpenStreetMap.
+        const { data: z } = await sb.from("care_options").select("city, state").ilike("bio", `% ${typedZip}%`).not("city", "is", null).limit(1);
+        const hit = z?.[0];
+        if (hit?.city && hit.state) variables.location = `${hit.city}, ${hit.state}`;
+        else { const { zipPlace } = await import("./connectors.server"); variables.location = await zipPlace(typedZip); }
+      } catch { /* ask again */ }
+    }
     const locationGiven = !!variables.location;
     if (!variables.location) variables.location = "Atlanta, GA";
 
@@ -360,6 +375,16 @@ export const navigate = createServerFn({ method: "POST" })
       if (g) origin = { lat: Number(g.lat), lon: Number(g.lon) };
     } catch { /* distance just won't show */ }
     const radius = Math.min(Math.max(variables.distance_miles ?? 50, 5), 150);
+    // Registered at VA but no facility named yet: offer nearby VA locations from their location (or ZIP) instead of asking cold.
+    let nearbyOffer = false;
+    const { PICK_MARK } = await import("./facility-place");
+    if (!facilityPlace && !offeredFac.length && !fix && (variables.va_vs_community === "va" || variables.va_vs_community === "both")
+      && variables.va_registered === "yes" && !variables.va_facility && !askedTopics(data.messages).has("va_facility")
+      && !data.messages.some((m) => m.role === "assistant" && m.content.includes(PICK_MARK))) {
+      if (zip) facilityPlace = { city: "", state: "", zip };
+      else if (locationGiven && state0 && city0) facilityPlace = { city: city0, state: state0, zip: null };
+      nearbyOffer = !!facilityPlace;
+    }
     if (facilityPlace) {
       let near: { lat: number; lon: number } | null = null;
       try {
@@ -373,13 +398,13 @@ export const navigate = createServerFn({ method: "POST" })
           .gte("lat", near.lat - dLat).lte("lat", near.lat + dLat).gte("lon", near.lon - dLon).lte("lon", near.lon + dLon).limit(300);
         cands = sortByDistance((rowsNear ?? []).filter((r) => r.lat != null && r.lon != null).map((r) => ({
           name: r.name, address: addressOf(r.bio), distance_miles: Math.round(milesBetween(near!, { lat: r.lat!, lon: r.lon! }) * 10) / 10,
-        }))).slice(0, 4);
+        }))).slice(0, 6);
       }
       if (!cands.length && facilityPlace.city) {
-        const { data: rowsCity } = await sb.from("care_options").select("name, bio").eq("va_vs_community", "va").eq("state", facilityPlace.state).ilike("city", facilityPlace.city).limit(4);
+        const { data: rowsCity } = await sb.from("care_options").select("name, bio").eq("va_vs_community", "va").eq("state", facilityPlace.state).ilike("city", facilityPlace.city).limit(6);
         cands = (rowsCity ?? []).map((r) => ({ name: r.name, address: addressOf(r.bio), distance_miles: null }));
       }
-      facilityPrompt = candidatesReply(facilityPlace, cands);
+      facilityPrompt = candidatesReply(facilityPlace, cands, nearbyOffer);
     }
 
     // Saved care options sheet for this area (active and needs-review rows of enabled sources are readable).
@@ -509,7 +534,9 @@ export const navigate = createServerFn({ method: "POST" })
     if (wantsNow) vaQuestion = null;
     else if (wantsVa && !variables.va_applied && !asked.has("va_applied")) vaQuestion = "Have you already applied for VA health care?";
     else if (wantsVa && variables.va_applied === "yes" && !variables.va_registered && !asked.has("va_registered")) vaQuestion = "Are you registered as a patient at a VA facility (yes, no, or not sure)?";
-    else if (wantsVa && variables.va_registered === "yes" && !variables.va_facility && (fix === "ask" || !asked.has("va_facility"))) vaQuestion = "Which VA facility are you registered at? If you don't know, just say so and I'll show you how to find out.";
+    else if (wantsVa && variables.va_registered === "yes" && !variables.va_facility && (fix === "ask" || !asked.has("va_facility"))) vaQuestion = locationGiven
+      ? "Which VA facility are you registered at? If you don't know, just say so and I'll show you how to find out."
+      : "Which VA facility are you registered at? If you're not sure, type your ZIP code and I'll list VA locations near you, or just say you don't know.";
     const needsMore = (missing.length > 0 || !!vaQuestion || !!facilityPrompt) && !crisis;
     // Check community websites live; a site whose security certificate can't be verified is never offered.
     if (!needsMore && results.length) {
