@@ -1,27 +1,46 @@
 import { createServerFn } from "@tanstack/react-start";
-import { feedbackSchema, isQuestionKind, overLimit, questionLimitResult } from "./feedback";
+import { feedbackSchema, isQuestionKind, overLimit, questionLimitResult, questionAllowance } from "./feedback";
+
+async function senderHash() {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const { viewerId } = await import("./guest-limit.server");
+  const userId = await viewerId();
+  const h = getRequest()?.headers;
+  const ip = h?.get("cf-connecting-ip") ?? h?.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "none";
+  const raw = new TextEncoder().encode("feedback|" + (userId ?? ip));
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return { userId, hash };
+}
+
+async function questionUsage(hash: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const dayAgo = new Date(Date.now() - 86400_000).toISOString();
+  const { data: rows } = await supabaseAdmin.from("feedback").select("created_at").eq("sender_hash", hash).in("kind", ["question", "care"]).gte("created_at", dayAgo).order("created_at", { ascending: true });
+  const list = rows ?? [];
+  const hourRows = list.filter((r) => r.created_at >= since);
+  return { hourCount: hourRows.length, dayCount: list.length, oldestHour: hourRows[0]?.created_at ?? null, oldestDay: list[0]?.created_at ?? null };
+}
+
+/** How many questions this sender has left; counts only, no message data. */
+export const getQuestionAllowance = createServerFn({ method: "GET" }).handler(async () => {
+  const { hash } = await senderHash();
+  const u = await questionUsage(hash);
+  return { ...questionAllowance(u.hourCount, u.dayCount), ...questionLimitResult(u.hourCount, u.dayCount, u.oldestHour, u.oldestDay) };
+});
 
 // Public endpoint: anyone may send feedback or a question; only admins can read it (RLS).
 export const submitFeedback = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => feedbackSchema.parse(input))
   .handler(async ({ data }) => {
-    const { getRequest } = await import("@tanstack/react-start/server");
-    const { viewerId } = await import("./guest-limit.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = await viewerId();
-    const h = getRequest()?.headers;
-    const ip = h?.get("cf-connecting-ip") ?? h?.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "none";
-    const raw = new TextEncoder().encode("feedback|" + (userId ?? ip));
-    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    const { userId, hash } = await senderHash();
     const since = new Date(Date.now() - 3600_000).toISOString();
     const { count } = await supabaseAdmin.from("feedback").select("id", { count: "exact", head: true }).eq("sender_hash", hash).gte("created_at", since);
     if (overLimit(count ?? 0)) return { saved: false, limited: true, window: "hour" as const, retryAt: null };
     if (isQuestionKind(data.kind)) {
-      const dayAgo = new Date(Date.now() - 86400_000).toISOString();
-      const { data: rows } = await supabaseAdmin.from("feedback").select("created_at").eq("sender_hash", hash).in("kind", ["question", "care"]).gte("created_at", dayAgo).order("created_at", { ascending: true });
-      const list = rows ?? [];
-      const hourRows = list.filter((r) => r.created_at >= since);
-      const check = questionLimitResult(hourRows.length, list.length, hourRows[0]?.created_at ?? null, list[0]?.created_at ?? null);
+      const u = await questionUsage(hash);
+      const check = questionLimitResult(u.hourCount, u.dayCount, u.oldestHour, u.oldestDay);
       if (check.limited) return { saved: false, limited: true, window: check.window, retryAt: check.retryAt };
     }
     const { data: saved, error } = await supabaseAdmin.from("feedback").insert({

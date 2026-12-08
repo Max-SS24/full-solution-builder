@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SiteHeader, CrisisBar } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
-import { submitFeedback } from "@/lib/feedback.functions";
+import { submitFeedback, getQuestionAllowance } from "@/lib/feedback.functions";
 import { FEEDBACK_KINDS, FEEDBACK_MAX, feedbackSchema, isQuestionKind, type FeedbackKind } from "@/lib/feedback";
 
 export const Route = createFileRoute("/feedback")({
@@ -32,7 +32,10 @@ function FeedbackPage() {
   const [trap, setTrap] = useState("");
   const [err, setErr] = useState("");
   const send = useServerFn(submitFeedback);
-  const m = useMutation({ mutationFn: send });
+  const qc = useQueryClient();
+  const fetchAllowance = useServerFn(getQuestionAllowance);
+  const allowance = useQuery({ queryKey: ["question-allowance"], queryFn: () => fetchAllowance() });
+  const m = useMutation({ mutationFn: send, onSettled: () => qc.invalidateQueries({ queryKey: ["question-allowance"] }) });
   const asking = isQuestionKind(kind);
 
   const submit = (e: React.FormEvent) => {
@@ -100,7 +103,16 @@ function FeedbackPage() {
               <label htmlFor="fb-company">Leave this field empty</label>
               <input id="fb-company" value={trap} onChange={(e) => setTrap(e.target.value)} tabIndex={-1} autoComplete="off" />
             </div>
-            {asking && <p className="text-sm text-ink/75">You can send up to 3 questions per hour and 6 per day.</p>}
+            {asking && (
+              <div role="status" className={`rounded-2xl border-[3px] border-ink p-3 text-sm ${allowance.data?.limited ? "bg-coral/20" : allowance.data?.lastOne ? "bg-sun" : "bg-cream"}`}>
+                <p className="font-semibold">Limit: 3 questions per hour and 6 per day.</p>
+                {allowance.data && (allowance.data.limited
+                  ? <p>{limitMessage(allowance.data.window, allowance.data.retryAt)}</p>
+                  : allowance.data.lastOne
+                    ? <p>Warning: this is your last question for now. After it, you'll need to wait before sending another.</p>
+                    : <p>You can send {allowance.data.remaining} more right now.</p>)}
+              </div>
+            )}
             {(err || m.error || m.data?.limited) && (
               <p role="alert" className="font-semibold text-coral">
                 {err || (m.data?.limited ? limitMessage(m.data.window, m.data.retryAt) : "Your message couldn't be sent. Please try again.")}

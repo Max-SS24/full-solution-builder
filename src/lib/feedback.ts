@@ -40,4 +40,9 @@ export function questionLimitResult(hourCount: number, dayCount: number, oldestH
   if (hourCount >= QUESTION_LIMITS.hour) return { limited: true as const, window: "hour" as const, retryAt: oldestHour ? new Date(Date.parse(oldestHour) + 3600_000).toISOString() : null };
   return { limited: false as const, window: null, retryAt: null };
 }
+/** Remaining questions; warn when the next one is the last allowed in either window. */
+export function questionAllowance(hourCount: number, dayCount: number) {
+  const remaining = Math.max(0, Math.min(QUESTION_LIMITS.hour - hourCount, QUESTION_LIMITS.day - dayCount));
+  return { remaining, lastOne: remaining === 1 };
+}
 export const overLimit = (recent: number) => recent >= FEEDBACK_HOURLY_LIMIT;
