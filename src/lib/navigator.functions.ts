@@ -316,13 +316,18 @@ export const navigate = createServerFn({ method: "POST" })
     if (variables.va_registered === "yes" && !variables.va_applied) variables.va_applied = "yes";
 
     // Fill gaps with the signed-in user's saved preferences (what they said now wins).
+    // A saved "facility" that is really a place (e.g. "Decatur, GA") is only a temporary search point for nearby VA facilities; never stored as their location.
+    let savedFacilityPlace: Place | null = null;
     if (data.prefs) {
+      const savedFac = typeof data.prefs["va_facility"] === "string" ? data.prefs["va_facility"] : null;
+      if (!variables.va_facility && !fix && savedFac) savedFacilityPlace = placeOf(savedFac);
+      if (savedFacilityPlace?.city) savedFacilityPlace.city = savedFacilityPlace.city.replace(/\b[a-z]/g, (c) => c.toUpperCase());
       for (const [k, val] of Object.entries(data.prefs)) {
         if ((k in variables || k.startsWith("va_")) && (variables as Record<string, unknown>)[k] == null && val != null) (variables as Record<string, unknown>)[k] = val;
       }
     }
 
-    if (holdFacility) variables.va_facility = null;
+    if (holdFacility || (savedFacilityPlace && variables.va_facility === data.prefs?.["va_facility"])) variables.va_facility = null;
     // A ZIP on its own counts as their location (answer to "city and state (or ZIP)").
     const typedZip = data.messages.filter((m) => m.role === "user").map((m) => m.content.match(/\b(\d{5})(?:-\d{4})?\b/)?.[1]).filter(Boolean).at(-1);
     if (!variables.location && typedZip) {
@@ -381,7 +386,8 @@ export const navigate = createServerFn({ method: "POST" })
     if (!facilityPlace && !offeredFac.length && !fix && (variables.va_vs_community === "va" || variables.va_vs_community === "both")
       && variables.va_registered === "yes" && !variables.va_facility && !askedTopics(data.messages).has("va_facility")
       && !data.messages.some((m) => m.role === "assistant" && m.content.includes(PICK_MARK))) {
-      if (zip) facilityPlace = { city: "", state: "", zip };
+      if (savedFacilityPlace) facilityPlace = savedFacilityPlace;
+      else if (zip) facilityPlace = { city: "", state: "", zip };
       else if (locationGiven && state0 && city0) facilityPlace = { city: city0, state: state0, zip: null };
       nearbyOffer = !!facilityPlace;
     }

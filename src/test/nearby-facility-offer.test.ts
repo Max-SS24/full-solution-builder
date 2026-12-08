@@ -14,3 +14,14 @@ describe("nearby VA facility offer", () => {
     expect(candidatesReply({ city: "", state: "", zip: "99999" }, [], true)).toMatch(/ZIP code/);
   });
 });
+
+import { placeOf } from "@/lib/facility-place";
+describe("saved facility that is really a place", () => {
+  it("reads a saved city like 'decatur, ga' as a place to search near", () => {
+    expect(placeOf("decatur, ga")).toEqual({ city: "decatur", state: "GA", zip: null });
+  });
+  it("keeps a real saved facility name as a facility", () => {
+    expect(placeOf("Atlanta VA Medical Center")).toBeNull();
+    expect(placeOf("Joseph Maxwell Cleland Atlanta VA Medical Center, GA")).toBeNull();
+  });
+});
