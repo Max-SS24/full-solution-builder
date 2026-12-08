@@ -146,7 +146,7 @@ function Home() {
     : focus.type === "provider" || focus.type === "facility" ? focus.name : focus.type === "step" ? `Step ${focus.number}: ${focus.title}` : focus.type === "care_card" ? "Your Care Card" : "Appointment prep";
   function selectProvider(r: CareResult) {
     const m = needMatch(vars?.need ?? null, r);
-    setFocus({ type: "provider", name: r.name, kind: r.kind, place: [r.city, r.state].filter(Boolean).join(", "), phone: r.phone ?? null,
+    setFocus({ type: "provider", name: r.name, kind: r.kind, place: [r.city, r.state].filter(Boolean).join(", "), phone: r.phone ?? null, payment: r.payment,
       distance: careDistance(r.distance_miles, vars?.location ?? null, r.geo_estimated),
       match: m ? (m.matched ? `Its listing names your need, ${m.label}` : `Its listing doesn't name ${m.label}, so call to ask`) : null });
   }

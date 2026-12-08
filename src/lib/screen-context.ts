@@ -3,7 +3,7 @@
 export type ResultsTab = "options" | "steps" | "card";
 export type ResultsFilter = "all" | "va" | "community" | "telehealth";
 export type ScreenFocus =
-  | { type: "provider"; name: string; kind: string; place: string; distance: string | null; match: string | null; phone: string | null }
+  | { type: "provider"; name: string; kind: string; place: string; distance: string | null; match: string | null; phone: string | null; payment?: string[] }
   | { type: "facility"; name: string; found: boolean }
   | { type: "step"; number: number; title: string; detail: string }
   | { type: "care_card" }
@@ -72,6 +72,6 @@ export function describeScreen(ctx: ScreenContext | null): string {
 export function screenSummary(ctx: ScreenContext | null): string | undefined {
   if (!ctx) return undefined;
   const f = ctx.focus;
-  const focus = !f ? "nothing selected" : f.type === "provider" ? `provider ${f.name} (${f.kind}, ${f.place}${f.phone ? `, listed phone ${f.phone}` : ""}${f.distance ? `, ${f.distance}` : ""}; no hours, referral or insurance details listed)` : f.type === "facility" ? `VA facility ${f.name}` : f.type === "step" ? `VA guide step ${f.number}: ${f.title}` : f.type === "care_card" ? "Care Card" : "appointment prep";
+  const focus = !f ? "nothing selected" : f.type === "provider" ? `provider ${f.name} (${f.kind}, ${f.place}${f.phone ? `, listed phone ${f.phone}` : ""}${f.distance ? `, ${f.distance}` : ""}; payment the source lists: ${f.payment?.length ? f.payment.join(", ") : "none listed"}; no hours or referral rules listed)` : f.type === "facility" ? `VA facility ${f.name}` : f.type === "step" ? `VA guide step ${f.number}: ${f.title}` : f.type === "care_card" ? "Care Card" : "appointment prep";
   return `tab=${ctx.tab}; filter=${ctx.filter}; selected=${focus}; listed=${ctx.visible.slice(0, 6).join(" | ") || "none"}`.slice(0, 600);
 }
