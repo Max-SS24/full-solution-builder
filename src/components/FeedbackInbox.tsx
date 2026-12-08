@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { FEEDBACK_KINDS, FEEDBACK_STATUSES, kindLabel } from "@/lib/feedback";
 
-type Row = { id: string; kind: string; message: string; page: string | null; status: string; admin_note: string; created_at: string };
+type Row = { id: string; kind: string; message: string; page: string | null; display_name: string | null; email: string | null; status: string; admin_note: string; created_at: string };
 const STATUS_LABEL: Record<string, string> = { new: "New", reviewing: "Reviewing", resolved: "Resolved" };
 
 export function useNewFeedbackCount(enabled: boolean) {
@@ -26,7 +26,7 @@ export function FeedbackInbox() {
   const list = useQuery({
     queryKey: ["feedback", status, kind],
     queryFn: async () => {
-      let q = supabase.from("feedback").select("id, kind, message, page, status, admin_note, created_at").order("created_at", { ascending: false }).limit(500);
+      let q = supabase.from("feedback").select("id, kind, message, page, display_name, email, status, admin_note, created_at").order("created_at", { ascending: false }).limit(500);
       if (status !== "all") q = q.eq("status", status);
       if (kind !== "all") q = q.eq("kind", kind);
       const { data, error } = await q;
@@ -75,6 +75,7 @@ function Item({ row, onSave }: { row: Row; onSave: (id: string, s: string, n: st
         {row.page && <span className="text-ink/60">· Page: {row.page}</span>}
       </div>
       <p className="mt-3 whitespace-pre-wrap break-words">{row.message}</p>
+      {(row.display_name || row.email) && <p className="mt-2 break-words text-sm text-ink/70">From: {row.display_name || "Name not provided"}{row.email && <> · <a className="font-semibold underline" href={`mailto:${row.email}`}>{row.email}</a></>}</p>}
       <div className="mt-3 grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
         <label className="text-sm font-semibold">Status
           <select aria-label="Status" className="mt-1 block min-h-11 rounded-2xl border-[3px] border-ink bg-paper px-3" value={s} onChange={(e) => setS(e.target.value)}>

@@ -30,6 +30,9 @@ function PrivacyPage() {
           <li>We keep a security log of sign-in code and recovery-code events for your protection.</li>
         </ul>
       </section>
+      <section aria-labelledby="p-contact"><h2 id="p-contact">Contact, questions, and feedback</h2>
+        <p>When you use the contact and feedback form, we store your message, selected category, optional page reference, and any name or reply email you provide. Administrators can review these submissions. General and care questions are also emailed to the project owner at their Lovable sign-in address so they can respond. The form is not monitored in real time and must not be used for emergencies.</p>
+      </section>
       <section aria-labelledby="p-never"><h2 id="p-never">What we never do</h2>
         <ul>
           <li>We never sell your data or use it for advertising.</li>

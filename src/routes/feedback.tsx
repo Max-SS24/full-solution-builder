@@ -5,15 +5,17 @@ import { useState } from "react";
 import { SiteHeader, CrisisBar } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
 import { submitFeedback } from "@/lib/feedback.functions";
-import { FEEDBACK_KINDS, FEEDBACK_MAX, feedbackSchema, type FeedbackKind } from "@/lib/feedback";
+import { FEEDBACK_KINDS, FEEDBACK_MAX, feedbackSchema, isQuestionKind, type FeedbackKind } from "@/lib/feedback";
 
 export const Route = createFileRoute("/feedback")({
   head: () => ({
     meta: [
-      { title: "Feedback | VA Navigator" },
-      { name: "description", content: "Send feedback or report a problem with VA Navigator." },
-      { property: "og:title", content: "Send feedback | VA Navigator" },
-      { property: "og:description", content: "Tell us what works, what doesn't, or report a wrong listing." },
+      { title: "Contact & feedback | VA Navigator" },
+      { name: "description", content: "Ask VA Navigator a general or care question, send feedback, or report a problem." },
+      { property: "og:title", content: "Contact & feedback | VA Navigator" },
+      { property: "og:description", content: "Send a general or care question to the VA Navigator owner, or report feedback for admin review." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   validateSearch: (s: Record<string, unknown>): { page?: string } => (typeof s["page"] === "string" ? { page: String(s["page"]).slice(0, 300) } : {}),
@@ -22,37 +24,43 @@ export const Route = createFileRoute("/feedback")({
 
 function FeedbackPage() {
   const search = Route.useSearch();
-  const [kind, setKind] = useState<FeedbackKind>("general");
+  const [kind, setKind] = useState<FeedbackKind>("question");
   const [message, setMessage] = useState("");
   const [page, setPage] = useState(search.page ?? "");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [trap, setTrap] = useState("");
   const [err, setErr] = useState("");
   const send = useServerFn(submitFeedback);
   const m = useMutation({ mutationFn: send });
+  const asking = isQuestionKind(kind);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = feedbackSchema.safeParse({ kind, message, page });
+    const input = { kind, message, page, displayName: asking ? displayName : "", email: asking ? email : "", trap };
+    const parsed = feedbackSchema.safeParse(input);
     if (!parsed.success) { setErr(parsed.error.issues[0]?.message ?? "Please check the form."); return; }
     setErr("");
-    m.mutate({ data: { kind, message, page } });
+    m.mutate({ data: input });
   };
 
   return (
     <div className="min-h-screen bg-cream text-ink">
       <SiteHeader />
       <main id="main" className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-        <h1 tabIndex={-1} className="font-display text-3xl font-bold sm:text-4xl">Send feedback</h1>
-        <p className="mt-2 text-ink/75">Tell us what's working, what isn't, or report a problem. Admins read every message.</p>
+        <h1 tabIndex={-1} className="font-display text-3xl font-bold sm:text-4xl">Contact & feedback</h1>
+        <p className="mt-2 text-ink/75">Ask a general or care question, tell us what's working, or report a problem. Admins read every message, and questions also go to the project owner.</p>
         <p className="mt-4 rounded-2xl border-[3px] border-ink bg-sun/40 px-4 py-3 text-sm font-semibold">
           Please don't include medical details or personal health information. This form isn't watched in real time — in a crisis, call 988 and press 1, or text 838255.
         </p>
         {m.data?.saved ? (
           <div role="status" className="mt-6 rounded-[22px] border-[3px] border-ink bg-minttint p-5 shadow-hard">
-            <p className="font-display text-xl font-bold">Thank you — your feedback was sent.</p>
-            <Button className="mt-4 min-h-11" variant="outline" onClick={() => { m.reset(); setMessage(""); }}>Send more feedback</Button>
+            <p className="font-display text-xl font-bold">Thank you — your {asking ? "question" : "feedback"} was sent.</p>
+            <p className="mt-2 text-sm text-ink/75">It is now saved for admin review.</p>
+            <Button className="mt-4 min-h-11" variant="outline" onClick={() => { m.reset(); setMessage(""); }}>Send another message</Button>
           </div>
         ) : (
-          <form onSubmit={submit} className="mt-6 space-y-5 rounded-[22px] border-[3px] border-ink bg-paper p-5 shadow-hard">
+          <form onSubmit={submit} className="relative mt-6 space-y-5 rounded-[22px] border-[3px] border-ink bg-paper p-5 shadow-hard">
             <fieldset>
               <legend className="font-bold">What is this about?</legend>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -63,8 +71,22 @@ function FeedbackPage() {
                 ))}
               </div>
             </fieldset>
+            {asking && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="fb-name" className="font-bold">Your name (optional)</label>
+                  <input id="fb-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={100} autoComplete="name"
+                    className="mt-2 min-h-11 w-full rounded-2xl border-[3px] border-ink bg-paper px-3" />
+                </div>
+                <div>
+                  <label htmlFor="fb-email" className="font-bold">Email for a reply (optional)</label>
+                  <input id="fb-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="email"
+                    className="mt-2 min-h-11 w-full rounded-2xl border-[3px] border-ink bg-paper px-3" />
+                </div>
+              </div>
+            )}
             <div>
-              <label htmlFor="fb-message" className="font-bold">Your message</label>
+              <label htmlFor="fb-message" className="font-bold">{asking ? "Your question" : "Your message"}</label>
               <textarea id="fb-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={FEEDBACK_MAX} rows={6}
                 aria-describedby="fb-count" className="mt-2 w-full rounded-2xl border-[3px] border-ink bg-paper p-3" />
               <p id="fb-count" className="text-xs text-ink/60">{message.length} / {FEEDBACK_MAX}</p>
@@ -74,12 +96,16 @@ function FeedbackPage() {
               <input id="fb-page" value={page} onChange={(e) => setPage(e.target.value)} maxLength={300} placeholder="e.g. Search results"
                 className="mt-2 min-h-11 w-full rounded-2xl border-[3px] border-ink bg-paper px-3" />
             </div>
+            <div className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+              <label htmlFor="fb-company">Leave this field empty</label>
+              <input id="fb-company" value={trap} onChange={(e) => setTrap(e.target.value)} tabIndex={-1} autoComplete="off" />
+            </div>
             {(err || m.error || m.data?.limited) && (
               <p role="alert" className="font-semibold text-coral">
-                {err || (m.data?.limited ? "You've sent several messages in the last hour. Please try again later." : "Your feedback couldn't be sent. Please try again.")}
+                {err || (m.data?.limited ? "You've sent several messages in the last hour. Please try again later." : "Your message couldn't be sent. Please try again.")}
               </p>
             )}
-            <Button type="submit" className="min-h-11" disabled={m.isPending}>{m.isPending ? "Sending…" : "Send feedback"}</Button>
+            <Button type="submit" className="min-h-11" disabled={m.isPending}>{m.isPending ? "Sending…" : asking ? "Send question" : "Send feedback"}</Button>
           </form>
         )}
       </main>

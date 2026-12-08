@@ -541,6 +541,8 @@ export type Database = {
         Row: {
           admin_note: string
           created_at: string
+          display_name: string | null
+          email: string | null
           id: string
           kind: string
           message: string
@@ -554,6 +556,8 @@ export type Database = {
         Insert: {
           admin_note?: string
           created_at?: string
+          display_name?: string | null
+          email?: string | null
           id?: string
           kind: string
           message: string
@@ -566,6 +570,8 @@ export type Database = {
         Update: {
           admin_note?: string
           created_at?: string
+          display_name?: string | null
+          email?: string | null
           id?: string
           kind?: string
           message?: string

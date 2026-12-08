@@ -46,7 +46,7 @@ function AccessibilityPage() {
         </ul>
       </section>
       <section aria-labelledby="a-feedback"><h2 id="a-feedback">Tell us about a barrier</h2>
-        <p>If something is hard to use, please tell us what page you were on and what happened. For guidance problems, use the "Report an issue" button on the <Link to="/appointment-prep">Appointment prep</Link> page. A dedicated accessibility contact address will be listed here at launch.</p>
+        <p>If something is hard to use, please use the <Link to="/feedback">Contact & feedback form</Link> and choose "Accessibility issue." Tell us what page you were on and what happened. For guidance problems, use the "Report an issue" button on the <Link to="/appointment-prep">Appointment prep</Link> page.</p>
       </section>
     </LegalPage>
   );

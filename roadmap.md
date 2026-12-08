@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Route general and care questions to the project owner by email, retain them in the admin Feedback inbox, and verify a live submission.
 - [x] Fix all eight mobile-review findings: invalidate stale results/Care Card, clarify area-center distances, normalize main-number calls with separate extensions, qualify source checks, add saved-answer review, focus/order results first, shorten cards and improve mobile entry/header; 376 automated tests and live signed-in VA/community mobile checks passed, including alternatives and emergency recovery (physical dialing remains untested).
 - [x] Remove the local proxy control, downloads, helper tests and documentation; 99 regression tests pass, and signed-in desktop/mobile checks confirm cloud recheck/manual-validation controls remain, no overflow or runtime errors, and the removed download returns 404.
 - [x] Scope different-options exclusions to the current request; 71 automated checks and a five-turn signed-in live journey pass (telehealth refinements restore eligibility; later alternatives still exclude cumulative shown IDs).

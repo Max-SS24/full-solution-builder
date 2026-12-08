@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
-import { feedbackSchema, overLimit } from "./feedback";
+import { feedbackSchema, isQuestionKind, overLimit } from "./feedback";
 
-// Public endpoint: anyone may send feedback; only admins can read it (RLS).
+// Public endpoint: anyone may send feedback or a question; only admins can read it (RLS).
 export const submitFeedback = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => feedbackSchema.parse(input))
   .handler(async ({ data }) => {
@@ -16,7 +16,32 @@ export const submitFeedback = createServerFn({ method: "POST" })
     const since = new Date(Date.now() - 3600_000).toISOString();
     const { count } = await supabaseAdmin.from("feedback").select("id", { count: "exact", head: true }).eq("sender_hash", hash).gte("created_at", since);
     if (overLimit(count ?? 0)) return { saved: false, limited: true };
-    const { error } = await supabaseAdmin.from("feedback").insert({ kind: data.kind, message: data.message, page: data.page ?? null, user_id: userId, sender_hash: hash });
-    if (error) { console.error("[feedback]", error.message); throw new Error("Your feedback couldn't be saved. Please try again."); }
-    return { saved: true, limited: false };
+    const { data: saved, error } = await supabaseAdmin.from("feedback").insert({
+      kind: data.kind,
+      message: data.message,
+      page: data.page ?? null,
+      display_name: data.displayName ?? null,
+      email: data.email ?? null,
+      user_id: userId,
+      sender_hash: hash,
+    }).select("id").single();
+    if (error) { console.error("[feedback]", error.message); throw new Error("Your message couldn't be saved. Please try again."); }
+
+    // Bots that fill the hidden field remain stored for review but do not consume owner-email allowance.
+    if (data.trap || !isQuestionKind(data.kind)) return { saved: true, limited: false, notified: false };
+    const { notifyOwner } = await import("@lovable.dev/email-js");
+    const subject = data.kind === "care" ? "New VA Navigator care question" : "New VA Navigator general question";
+    const text = [
+      `Type: ${data.kind === "care" ? "Care question" : "General question"}`,
+      data.displayName ? `Name: ${data.displayName}` : "Name: Not provided",
+      data.email ? `Reply email: ${data.email}` : "Reply email: Not provided",
+      data.page ? `Page: ${data.page}` : null,
+      "",
+      data.message,
+    ].filter((line) => line !== null).join("\n");
+    const notification = await notifyOwner(
+      { subject, text, ...(data.email ? { replyTo: data.email } : {}) },
+      { apiKey: process.env["LOVABLE_API_KEY"], idempotencyKey: `question-${saved.id}` },
+    );
+    return { saved: true, limited: false, notified: notification.sent };
   });
