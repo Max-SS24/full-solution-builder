@@ -139,6 +139,7 @@ export function CareCard({ facility, results, stage, location }: {
                   <p className="text-xs">{cardStatus(r)} · Last check: {day(r.last_checked)}</p>
                   <a href={r.source_url} className="block break-all text-xs underline">Source: {r.source_url}</a>
                   {r.provider_website && <a href={r.provider_website} className="block break-all text-xs underline">Provider: {r.provider_website}</a>}
+                  {r.provider_website && r.provider_website_source === "search" && <span className="block text-xs">Found by web search, not an official source — confirm with the office.</span>}
                 </li>
               ))}
             </ul>

@@ -182,6 +182,7 @@ export type Database = {
           needs: string[]
           phone: string | null
           provider_website: string | null
+          provider_website_source: string | null
           review_reason: string | null
           source_id: string
           state: string | null
@@ -190,6 +191,9 @@ export type Database = {
           va_vs_community: string
           veteran_focus: boolean
           website: string
+          website_lookup: Json | null
+          website_lookup_at: string | null
+          website_lookup_next: string | null
         }
         ComputedFields: never
         Insert: {
@@ -218,6 +222,7 @@ export type Database = {
           needs?: string[]
           phone?: string | null
           provider_website?: string | null
+          provider_website_source?: string | null
           review_reason?: string | null
           source_id: string
           state?: string | null
@@ -226,6 +231,9 @@ export type Database = {
           va_vs_community?: string
           veteran_focus?: boolean
           website: string
+          website_lookup?: Json | null
+          website_lookup_at?: string | null
+          website_lookup_next?: string | null
         }
         Update: {
           appointment_check?: Json | null
@@ -253,6 +261,7 @@ export type Database = {
           needs?: string[]
           phone?: string | null
           provider_website?: string | null
+          provider_website_source?: string | null
           review_reason?: string | null
           source_id?: string
           state?: string | null
@@ -261,6 +270,9 @@ export type Database = {
           va_vs_community?: string
           veteran_focus?: boolean
           website?: string
+          website_lookup?: Json | null
+          website_lookup_at?: string | null
+          website_lookup_next?: string | null
         }
         Relationships: [
           {

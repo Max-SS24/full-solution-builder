@@ -6,7 +6,7 @@ type Fetcher = typeof fetch;
 export { BROWSER_HEADERS };
 
 /** Resolve through a fixed public service; refuse nonpublic addresses before any provider request. */
-async function publicHost(host: string, request: Fetcher, signal: AbortSignal): Promise<boolean> {
+export async function publicHost(host: string, request: Fetcher, signal: AbortSignal): Promise<boolean> {
   const response = await request(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=A`, { signal });
   if (!response.ok) return false;
   const data = await response.json() as { Answer?: { type: number; data: string }[] };

@@ -1,0 +1,2 @@
+ALTER TABLE public.care_options ADD COLUMN IF NOT EXISTS website_lookup_next timestamptz;
+CREATE INDEX IF NOT EXISTS care_options_website_lookup_next_idx ON public.care_options (website_lookup_next) WHERE provider_website IS NULL;
