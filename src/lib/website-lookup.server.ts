@@ -30,10 +30,13 @@ export async function searchCandidates(r: OfficialRecord, request: Fetcher = fet
   const brave: string[] = [];
   const others: string[] = [];
   const headers = { "User-Agent": "Mozilla/5.0 (compatible; VA-Navigator-WebsiteLookup/1.0; +https://va-navigator.lovable.app)", "Accept-Language": "en-US" };
-  for (const q of queries) {
+  for (const [i, q] of queries.entries()) {
+    // Pace keyless searches so the free search page doesn't rate-limit the batch.
+    if (i > 0 && request === fetch) await new Promise((r) => setTimeout(r, 4000));
     // Brave's results page honours quoted phrases and returns relevant U.S. results without a key.
     try {
       const res = await request(`https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web`, { headers, signal: AbortSignal.timeout(10000) });
+      if (res.status === 429) break; // rate-limited: stop now, retry next Sunday
       if (res.ok) brave.push(...braveResultUrls(await res.text()));
     } catch { /* fall back to the other engines */ }
     try {
