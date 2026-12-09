@@ -15,6 +15,7 @@ import { recoveryNoticeText } from "@/lib/recovery-notice";
 import { PersonalRecoveryActivity } from "@/components/RecoveryActivity";
 
 export const Route = createFileRoute("/_authenticated/account")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "My account | VA Navigator" },
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/_authenticated/account")({
       { property: "og:description", content: "Your saved VA Navigator preferences." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
     ],
   }),
   component: Account,

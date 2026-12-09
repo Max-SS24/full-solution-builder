@@ -5,6 +5,7 @@ import { SiteHeader, CrisisBar } from "@/components/SiteHeader";
 import { LOCATORS, FORMS, LINKS_VERIFIED_ON, type HelpfulLink } from "@/lib/helpful-links";
 
 export const Route = createFileRoute("/helpful-links")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Helpful links | VA Navigator" },

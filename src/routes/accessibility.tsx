@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "@/components/LegalPage";
 
 export const Route = createFileRoute("/accessibility")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Accessibility statement | VA Navigator" },

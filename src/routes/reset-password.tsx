@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { checkPassword } from "@/lib/password-rules";
 
 export const Route = createFileRoute("/reset-password")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Set a new password | VA Navigator" },
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/reset-password")({
       { property: "og:description", content: "Reset your VA Navigator password." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
     ],
   }),
   component: ResetPage,

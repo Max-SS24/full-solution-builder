@@ -37,6 +37,7 @@ import { careDistance } from "@/lib/care-display";
 import { describeScreen, isScreenQuestion, isScreenPointer, screenSummary, type ResultsFilter, type ResultsTab, type ScreenContext, type ScreenFocus } from "@/lib/screen-context";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "VA Navigator | Find Veteran mental-health care" },

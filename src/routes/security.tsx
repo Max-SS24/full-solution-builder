@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteHeader, CrisisBar } from "@/components/SiteHeader";
 
 export const Route = createFileRoute("/security")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Data storage & security | VA Navigator" },

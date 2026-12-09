@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
 
 export const Route = createFileRoute("/_authenticated/history")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "My search history | VA Navigator" },
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/_authenticated/history")({
       { property: "og:description", content: "Your private history of care searches." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
     ],
   }),
   component: History,

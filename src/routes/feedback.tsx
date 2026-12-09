@@ -8,6 +8,7 @@ import { submitFeedback, getQuestionAllowance } from "@/lib/feedback.functions";
 import { FEEDBACK_KINDS, FEEDBACK_MAX, feedbackSchema, isQuestionKind, type FeedbackKind } from "@/lib/feedback";
 
 export const Route = createFileRoute("/feedback")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Contact & feedback | VA Navigator" },

@@ -6,6 +6,7 @@ import { useAccount } from "@/hooks/useAccount";
 import { visibleQuestions } from "@/lib/questionnaire";
 
 export const Route = createFileRoute("/questionnaire")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Quick questions | VA Navigator" },

@@ -59,3 +59,4 @@
 - [x] Run signed-in AI PTSD/spouse, anxiety/work, and chest-tightness recovery checks; inspect/test reopening, different options, and stale-history/replacement fixtures. Findings recorded in docs/07-signed-chat-verification.md; no behavior changes requested or made.
 - [x] Contact form: show questions remaining + warning before last allowed question
 - [x] NPI website lookup retired (option 1: official registry data only); code kept on branch archive/npi-website-lookup
+- [done] Admin page private: sign-in, MFA, server-side admin role, excluded from sitemap, noindex

@@ -8,6 +8,7 @@ import { EmailCodeStep } from "@/components/EmailCodeStep";
 import { beginMfa, completeMfa, redeemRecoveryCode } from "@/lib/mfa.functions";
 
 export const Route = createFileRoute("/auth")({
+  staticData: { sitemap: false },
   validateSearch: (s: Record<string, unknown>): { step?: "code" } => (s["step"] === "code" ? { step: "code" } : {}),
   head: () => ({
     meta: [

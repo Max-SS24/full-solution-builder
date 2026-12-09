@@ -19,6 +19,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { analyticsCsv, downloadCsv, reportCsv, type AnalyticsStats } from "@/lib/activity-reports";
 
 export const Route = createFileRoute("/_authenticated/admin")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Admin | VA Navigator" },
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { property: "og:description", content: "Admin panel for approved data sources." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
     ],
   }),
   component: Admin,

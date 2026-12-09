@@ -8,6 +8,7 @@ import type { VaStage } from "@/lib/va-guide";
 const STAGES: VaStage[] = ["not_applied", "applied", "registered"];
 
 export const Route = createFileRoute("/appointment-prep")({
+  staticData: { sitemap: true },
   validateSearch: (s: Record<string, unknown>): { stage?: VaStage } =>
     STAGES.includes(s["stage"] as VaStage) ? { stage: s["stage"] as VaStage } : {},
   head: () => ({
