@@ -486,6 +486,29 @@ describe("Mobile search continuity", () => {
     await user.click(screen.getByRole("textbox", { name: "Describe your situation" }));
     await user.type(screen.getByRole("textbox", { name: "Tell us what's going on" }), `${text}{Enter}`);
   }
+  it.each([true, false].flatMap((signedIn) => [
+    "Show me different providers than this one",
+    "Other options, not this one",
+  ].map((text) => ({ signedIn, text }))))("searches instead of describing cleared results: signedIn=$signedIn, $text", async ({ signedIn, text }) => {
+    fixtures.signedIn = signedIn;
+    localStorage.setItem("van_private", "1");
+    fixtures.navigate.mockResolvedValueOnce({ ...response, results: [oldClinic] }).mockResolvedValueOnce(response);
+    const user = userEvent.setup();
+    await renderAt("/");
+    await send(user, "Find community anxiety care in Atlanta, GA");
+    await waitFor(() => expect(screen.queryByText("Thinking…")).not.toBeInTheDocument());
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Show my results" }));
+    expect(within(screen.getByRole("article")).getByRole("heading", { name: "Earlier clinic" })).toBeVisible();
+    await send(user, text);
+    await waitFor(() => expect(fixtures.navigate).toHaveBeenCalledTimes(2));
+    expect(fixtures.navigate.mock.calls.at(-1)?.[0].data.excludeIds).toEqual(["old-clinic"]);
+    await waitFor(() => expect(screen.queryByText("Thinking…")).not.toBeInTheDocument());
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Show my results" }));
+    expect(within(screen.getByRole("article")).getByRole("heading", { name: "Phone clinic" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Earlier clinic" })).not.toBeInTheDocument();
+  });
   it("withholds earlier options and their Care Card during a refinement and until fresh consent", async () => {
     let finish: ((value: unknown) => void) | undefined;
     fixtures.navigate.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

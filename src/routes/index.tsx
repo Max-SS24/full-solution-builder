@@ -354,7 +354,7 @@ function Home() {
     setReplacementOffer([]);
     // "What is this?" about something on screen is answered from what's shown; results stay put.
     // Guests have no assistant, so any pointer gets the on-screen summary; signed-in specific questions go to the assistant.
-    if (workspace && (user ? isScreenQuestion(text) : isScreenPointer(text))) {
+    if (!different && workspace && (user ? isScreenQuestion(text) : isScreenPointer(text))) {
       setMessages([...next, { role: "assistant", content: describeScreen(screen) }]);
       return;
     }
