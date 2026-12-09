@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 export type TabDef<T extends string> = { id: T; label: string; panel: ReactNode };
 
@@ -46,8 +46,29 @@ export function ResultsTabs<T extends string>({ tabs, active, onChange, label, p
 export function SectionRail<T extends string>({ tabs, active, onChange, onExplain, busy, viewing }: {
   tabs: { id: T; label: string }[]; active: T; onChange: (id: T) => void; onExplain: () => void; busy: boolean; viewing: string;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  // Phones: once the chat's message bar scrolls up to the pinned tabs, push the tabs up with it instead of overlapping.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    let frame = 0;
+    const apply = () => {
+      nav.style.transform = "";
+      if (window.innerWidth >= 1024) return;
+      const bar = document.querySelector("[data-chat-bar]");
+      if (!bar) return;
+      const overlap = nav.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+      if (overlap > 0) nav.style.transform = `translateY(${-overlap}px)`;
+    };
+    const update = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(apply); };
+    apply();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    window.addEventListener("vv-change", update);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", update); window.removeEventListener("resize", update); window.removeEventListener("vv-change", update); };
+  }, []);
   return (
-    <nav aria-label="Results sections" className="sticky z-[35] -mx-4 compact:hidden lg:compact:block border-y-[3px] border-ink bg-cream px-4 pt-1 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-[22px] lg:border-[3px] lg:bg-paper lg:p-3 lg:shadow-hard" style={{ top: "calc(var(--safety-h, 0px) - 4px)" }}>
+    <nav ref={navRef} aria-label="Results sections" className="sticky z-[35] -mx-4 compact:hidden lg:compact:block border-y-[3px] border-ink bg-cream px-4 pt-1 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-[22px] lg:border-[3px] lg:bg-paper lg:p-3 lg:shadow-hard" style={{ top: "calc(var(--safety-h, 0px) - 4px)" }}>
       <p className="sr-only lg:not-sr-only lg:mb-2 lg:block lg:text-xs lg:font-bold lg:uppercase lg:tracking-wide lg:text-ink/60">Show in chat</p>
       <ul className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
         {tabs.map((t) => (

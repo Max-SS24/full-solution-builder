@@ -739,7 +739,7 @@ function Home() {
               {busy && <div className="w-fit rounded-[22px] border-[3px] border-ink bg-soft px-4 py-3 text-sm font-semibold">Searching sources…</div>}
               <div ref={endRef} className="scroll-mb-40" />
             </div>
-            <div className={workspace ? "sticky z-30 rounded-b-[19px] bg-paper sm:rounded-b-[27px]" : undefined} style={workspace ? { bottom: "calc(var(--kb, 0px) + env(safe-area-inset-bottom))" } : undefined}>
+            <div data-chat-bar className={workspace ? "sticky z-30 rounded-b-[19px] bg-paper sm:rounded-b-[27px]" : undefined} style={workspace ? { bottom: "calc(var(--kb, 0px) + env(safe-area-inset-bottom))" } : undefined}>
             {workspace && <div className="flex flex-wrap items-center gap-2 border-t-2 border-ink bg-soft px-4 py-2 text-xs font-semibold sm:px-6 lg:hidden">
               <span className="min-w-0 grow truncate" aria-live="polite">Viewing: {viewing}</span>
               <Button type="button" variant="outline" disabled={busy} className="h-auto min-h-11 rounded-full border-2 border-ink px-3 py-1 text-xs font-bold" onClick={askScreen}>What am I looking at?</Button>
