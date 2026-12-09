@@ -6,7 +6,7 @@ import { useAccount } from "@/hooks/useAccount";
 import { useA11yAlerts } from "@/components/A11yAlert";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const PILL = "shrink-0 rounded-full border-[3px] border-ink px-4 py-1.5 font-semibold hover:bg-soft";
+const PILL = "shrink-0 rounded-full border-[3px] border-ink px-3 2xl:px-4 py-1.5 font-semibold hover:bg-soft";
 const MENU_ITEM = "flex min-h-11 items-center rounded-2xl border-[3px] border-ink px-4 py-2 font-semibold hover:bg-soft";
 
 function NavLinks({ item, onPick }: { item: string; onPick?: () => void }) {
@@ -40,8 +40,8 @@ export function SiteHeader() {
             <div className="hidden truncate text-[11px] font-medium uppercase tracking-[0.14em] text-ink/55 sm:block">Veteran mental-health navigator</div>
           </div>
         </Link>
-        <nav aria-label="Main" className="hidden items-center gap-2 text-sm xl:flex">
-          <a href="/#chat" className="shrink-0 rounded-full bg-navy px-5 py-2 font-semibold text-cream shadow-hard">Start a chat</a>
+        <nav aria-label="Main" className="hidden items-center gap-1.5 text-sm xl:flex 2xl:gap-2">
+          <a href="/#chat" className="shrink-0 rounded-full bg-navy px-4 py-2 font-semibold text-cream shadow-hard 2xl:px-5">Start a chat</a>
           <NavLinks item={PILL} />
         </nav>
         <div className="flex shrink-0 items-center gap-2 xl:hidden">

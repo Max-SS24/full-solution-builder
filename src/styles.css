@@ -98,7 +98,7 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-body);
-    min-width: 320px;
+    min-width: 280px;
     overflow-wrap: anywhere;
   }
   :focus-visible {
