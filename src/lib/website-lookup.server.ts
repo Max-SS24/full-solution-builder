@@ -1,7 +1,7 @@
 // Live website lookup for listings whose official source lists no website (NPI registry).
 // Search (keyless) -> scrape the candidate's own pages -> deterministic phone+address check -> free OpenRouter
 // models judge the scraped text only. Nothing is ever taken from model memory.
-import { candidateHomepage, modelsAgree, pageHasAddress, pageHasPhone, pageText, phone10, verifyPrompt, type OfficialRecord, type Verdict } from "./website-lookup";
+import { braveResultUrls, candidateHomepage, modelsAgree, pageHasAddress, pageHasPhone, pageText, phone10, verifyPrompt, type OfficialRecord, type Verdict } from "./website-lookup";
 import { expectedHomepageRedirect, fetchSite, certificateUnverified } from "./homepage-check";
 import { checkHomepage, publicHost } from "./homepage-check.server";
 import { findAppointmentLink } from "./appointment-link";
@@ -25,20 +25,25 @@ export async function npiRecord(npi: string, request: Fetcher = fetch): Promise<
 /** Keyless web search: DuckDuckGo HTML first, Bing RSS as a fallback. Returns candidate homepages only. */
 export async function searchCandidates(r: OfficialRecord, request: Fetcher = fetch): Promise<string[]> {
   const p = phone10(r.phone);
-  const queries = [`"${r.name}" ${r.city} ${r.state}`, `"${p.slice(0, 3)}-${p.slice(3, 6)}-${p.slice(6)}" ${r.city}`];
-  const urls: string[] = [];
+  const fmt = `${p.slice(0, 3)}-${p.slice(3, 6)}-${p.slice(6)}`;
+  const queries = [`"${r.name}" ${r.city} ${r.state}`, `"${fmt}" ${r.city} ${r.state}`, `"${r.line1}" ${r.city} ${r.state}`];
+  const brave: string[] = [];
+  const others: string[] = [];
   const headers = { "User-Agent": "Mozilla/5.0 (compatible; VA-Navigator-WebsiteLookup/1.0; +https://va-navigator.lovable.app)", "Accept-Language": "en-US" };
   for (const q of queries) {
+    // Brave's results page honours quoted phrases and returns relevant U.S. results without a key.
+    try {
+      const res = await request(`https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web`, { headers, signal: AbortSignal.timeout(10000) });
+      if (res.ok) brave.push(...braveResultUrls(await res.text()));
+    } catch { /* fall back to the other engines */ }
     try {
       const ddg = await request(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kl=us-en`, { headers, signal: AbortSignal.timeout(10000) });
-      if (ddg.ok) for (const m of (await ddg.text()).matchAll(/uddg=([^&"]+)/g)) urls.push(decodeURIComponent(m[1] ?? ""));
-    } catch { /* try the fallback */ }
-    try {
-      const bing = await request(`https://www.bing.com/search?format=rss&cc=US&mkt=en-US&setlang=en-US&q=${encodeURIComponent(q)}`, { headers, signal: AbortSignal.timeout(10000) });
-      if (bing.ok) for (const m of (await bing.text()).matchAll(/<link>([^<]+)<\/link>/g)) urls.push(m[1] ?? "");
-    } catch { /* no results from this engine */ }
+      if (ddg.status === 200) for (const m of (await ddg.text()).matchAll(/uddg=([^&"]+)/g)) others.push(decodeURIComponent(m[1] ?? ""));
+    } catch { /* blocked or offline */ }
   }
-  return [...new Set(urls.map(candidateHomepage).filter((u): u is string => !!u))].slice(0, 4);
+  // Bing's keyless feed ignores quotes and returns unrelated sites, so it is no longer used.
+  const urls = [...brave, ...others];
+  return [...new Set(urls.map(candidateHomepage).filter((u): u is string => !!u))].slice(0, 6);
 }
 
 /** Fetch an HTML page on public addresses only, following same-site redirects; HTTPS stays HTTPS. */

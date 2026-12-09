@@ -39,7 +39,7 @@ export function pageHasAddress(text: string, r: Pick<OfficialRecord, "line1" | "
 }
 
 /** Directories, social sites and search engines are not a practice's own website. */
-const NOT_PRACTICE_SITES = ["psychologytoday.com", "healthgrades.com", "zocdoc.com", "vitals.com", "webmd.com", "npino.com", "npiprofile.com", "npidb.org", "hipaaspace.com", "opennpi.com", "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "yelp.com", "yellowpages.com", "mapquest.com", "google.com", "bing.com", "duckduckgo.com", "wikipedia.org", "youtube.com", "goodtherapy.org", "therapyden.com", "alma.com", "headway.co", "sharecare.com", "doximity.com", "castleconnolly.com", "usnews.com", "bbb.org", "manta.com", "findtreatment.gov", "npiregistry.cms.hhs.gov", "va.gov"];
+const NOT_PRACTICE_SITES = ["psychologytoday.com", "healthgrades.com", "zocdoc.com", "vitals.com", "webmd.com", "npino.com", "npiprofile.com", "npidb.org", "hipaaspace.com", "opennpi.com", "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "yelp.com", "yellowpages.com", "mapquest.com", "google.com", "bing.com", "duckduckgo.com", "wikipedia.org", "youtube.com", "goodtherapy.org", "therapyden.com", "alma.com", "headway.co", "sharecare.com", "doximity.com", "castleconnolly.com", "usnews.com", "bbb.org", "manta.com", "findtreatment.gov", "npiregistry.cms.hhs.gov", "va.gov", "npidataservices.com", "npiregistry.com", "nppes.cms.hhs.gov", "researchgate.net", "rgstatic.net", "doctor.com", "md.com", "ratemds.com", "wellness.com", "caredash.com", "medicarelist.com", "providerdata.com", "buzzfile.com", "behavioralhealthguide.org", "brave.com", "brave.app", "duckduckgo.com", "fbcdn.net", "googleusercontent.com", "gstatic.com", "imdb.com", "reddit.com", "linkedin.com", "pinterest.com", "tiktok.com"];
 
 /** HTTPS homepage of a search result, or null when it is not a candidate practice site. */
 export function candidateHomepage(raw: string): string | null {
@@ -71,3 +71,10 @@ export function modelsAgree(verdicts: Verdict[]): boolean {
 }
 
 export const SEARCH_SITE_DISCLAIMER = "Website found by a web search, not supplied by an official source. It showed the same phone and address as the official record when checked — confirm with the office before relying on it.";
+
+/** Result links from Brave's keyless results page (its embedded result data and result anchors). */
+export function braveResultUrls(html: string): string[] {
+  const out = [...html.matchAll(/url:"(https:\/\/[^"]+)"/g)].map((m) => m[1] ?? "");
+  for (const m of html.matchAll(/<a href="(https:\/\/[^"]+)"[^>]*class="[^"]*(?:heading|result-header|l1)/g)) out.push(m[1] ?? "");
+  return out.filter((u) => !/\.(png|jpe?g|webp|gif|svg|ico)(\?|$)/i.test(u));
+}
