@@ -11,6 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { SafetyBar } from "@/components/SafetyBar";
+import { DevelopmentNotice } from "@/components/DevelopmentNotice";
 import { CareCardProvider } from "@/components/CareCardContext";
 import { RouteAnnouncer } from "@/components/RouteAnnouncer";
 import { PREFS_BOOT_SCRIPT } from "@/lib/a11y-prefs";
@@ -131,6 +132,7 @@ function RootComponent() {
       <SafetyBar />
       <CareCardProvider><Outlet /></CareCardProvider>
       <footer className="border-t-[3px] border-ink bg-paper px-4 py-6 text-sm text-ink">
+        <DevelopmentNotice />
         <p className="mx-auto max-w-7xl">VA Navigator is independent and not affiliated with the U.S. Department of Veterans Affairs.</p>
         <nav aria-label="Legal" className="mx-auto mt-2 flex max-w-6xl flex-wrap gap-4 font-semibold underline">
           <Link to="/accessibility">Accessibility</Link>

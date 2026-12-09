@@ -130,12 +130,12 @@ afterEach(() => {
 });
 
 const pages = [
-  { path: "/", id: "/", title: "VA Navigator | Find Veteran mental-health care" },
+  { path: "/", id: "/", title: "Veteran Mental Health Care Finder | VA & Community Options" },
   { path: "/auth", id: "/auth", title: "Sign in | VA Navigator" },
   { path: "/reset-password", id: "/reset-password", title: "Set a new password | VA Navigator" },
-  { path: "/questionnaire", id: "/questionnaire", title: "Quick questions | VA Navigator" },
-  { path: "/appointment-prep", id: "/appointment-prep", title: "Prepare for your appointment | VA Navigator" },
-  { path: "/helpful-links", id: "/helpful-links", title: "Helpful links | VA Navigator" },
+  { path: "/questionnaire", id: "/questionnaire", title: "Veteran Care Questionnaire | VA Navigator" },
+  { path: "/appointment-prep", id: "/appointment-prep", title: "VA Community Care Eligibility & Appointment Prep | VA Navigator" },
+  { path: "/helpful-links", id: "/helpful-links", title: "Official VA Locators & Mental Health Forms | VA Navigator" },
   { path: "/security", id: "/security", title: "Data storage & security | VA Navigator" },
   { path: "/account", id: "/_authenticated/account", title: "My account | VA Navigator" },
   { path: "/history", id: "/_authenticated/history", title: "My search history | VA Navigator" },
@@ -198,6 +198,20 @@ describe("Rendered link navigation", () => {
     const page = pages.find((p) => p.path === path);
     if (!page) throw new Error(`Missing page fixture for ${path}`);
     await expectDestination(router, page);
+  });
+
+  it("shows the development notice linked to feedback on public pages, and hides it in signed-in areas", async () => {
+    const router = await renderAt("/helpful-links");
+    await expectDestination(router, pages[5]);
+    const notice = screen.getByText(/still in development/i);
+    expect(within(notice).getByRole("link", { name: "feedback tab" })).toHaveAttribute("href", "/feedback");
+
+    cleanup();
+    for (const client of clients.splice(0)) client.clear();
+    document.title = "";
+    const admin = await renderAt("/admin");
+    await expectDestination(admin, pages[9]);
+    expect(screen.queryByText(/still in development/i)).not.toBeInTheDocument();
   });
 
   it("restores every signed-in destination when moving back and forward through link history", async () => {
@@ -375,6 +389,8 @@ describe("App routing", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     const paths = Object.values(router.routesById)
       .filter((route) => route.id !== "__root__" && route.id !== "/_authenticated" && !route.fullPath.startsWith("/api/"))
+      // The sitemap is an XML feed for crawlers, not a page with a heading.
+      .filter((route) => route.fullPath !== "/sitemap.xml")
       .map((route) => route.fullPath).sort();
     // /feedback is covered by its own form tests; it isn't in the header-walk list.
     expect(paths).toEqual([...pages.map((page) => page.path), "/feedback"].sort());
