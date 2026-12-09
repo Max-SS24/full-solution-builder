@@ -25,7 +25,7 @@ export async function validateCommunityHomepageBatch(limit = 40) {
   const rows = data ?? [];
   for (let start = 0; start < rows.length; start += 3) await Promise.all(rows.slice(start, start + 3).map(async (row) => {
     const url = communityHomepage({ ...row, source_url: row.website });
-    let outcome = null;
+    let outcome: (import("./homepage-check").HomepageCheck & { url: string }) | null = null;
     if (url) {
       let pending = checks.get(url);
       if (!pending) { pending = checkHomepage(url); checks.set(url, pending); }
