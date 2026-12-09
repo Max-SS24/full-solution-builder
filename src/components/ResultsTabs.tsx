@@ -47,7 +47,7 @@ export function SectionRail<T extends string>({ tabs, active, onChange, onExplai
   tabs: { id: T; label: string }[]; active: T; onChange: (id: T) => void; onExplain: () => void; busy: boolean; viewing: string;
 }) {
   return (
-    <nav aria-label="Results sections" className="sticky z-30 -mx-4 compact:hidden lg:compact:block border-y-[3px] border-ink bg-cream px-4 pt-1 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-[22px] lg:border-[3px] lg:bg-paper lg:p-3 lg:shadow-hard" style={{ top: "var(--safety-h, 0px)" }}>
+    <nav aria-label="Results sections" className="sticky z-30 -mx-4 compact:hidden lg:compact:block border-y-[3px] border-ink bg-cream px-4 pt-1 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-[22px] lg:border-[3px] lg:bg-paper lg:p-3 lg:shadow-hard" style={{ top: "calc(var(--safety-h, 0px) - 4px)" }}>
       <p className="sr-only lg:not-sr-only lg:mb-2 lg:block lg:text-xs lg:font-bold lg:uppercase lg:tracking-wide lg:text-ink/60">Show in chat</p>
       <ul className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
         {tabs.map((t) => (

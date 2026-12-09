@@ -24,11 +24,16 @@ export function useVisualViewportVars() {
       window.dispatchEvent(new Event("vv-change"));
     };
     apply();
+    // The crisis bar can change height after load (fonts, wrapping, compact mode); re-measure so the tab strip stays flush.
+    const barEl = document.querySelector('aside[aria-label="Veterans Crisis Line"]');
+    const ro = barEl && "ResizeObserver" in window ? new ResizeObserver(update) : null;
+    if (barEl) ro?.observe(barEl);
     vv.addEventListener("resize", update);
     vv.addEventListener("scroll", update);
     window.addEventListener("resize", update);
     return () => {
       cancelAnimationFrame(frame);
+      ro?.disconnect();
       window.removeEventListener("resize", update);
       root.removeAttribute("data-compact");
       vv.removeEventListener("resize", update); vv.removeEventListener("scroll", update);
