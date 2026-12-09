@@ -58,4 +58,4 @@
 - [x] Persona follow-ups: crisis/911 replies no longer carry the comparison sentence; 027 one-step reply shortened (live rerun passed)
 - [x] Run signed-in AI PTSD/spouse, anxiety/work, and chest-tightness recovery checks; inspect/test reopening, different options, and stale-history/replacement fixtures. Findings recorded in docs/07-signed-chat-verification.md; no behavior changes requested or made.
 - [x] Contact form: show questions remaining + warning before last allowed question
-- [x] Look up missing provider websites (NPI listings) with live scraping + free OpenRouter models: saved only on official phone AND address match, HTTPS with verified certificate, disclaimer shown, rechecked every Sunday
+- [x] NPI website lookup retired (option 1: official registry data only); code kept on branch archive/npi-website-lookup

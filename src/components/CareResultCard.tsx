@@ -1,4 +1,3 @@
-import { SEARCH_SITE_DISCLAIMER } from "@/lib/website-lookup";
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -83,7 +82,6 @@ export function CareResultCard({ result: r, need, location, messaging, observe, 
           {!isVaKind(r.kind) && (homepage ? <Button asChild variant="outline" className="h-auto min-h-11 whitespace-normal border-2 border-ink">
             <a href={homepage} target="_blank" rel="noopener noreferrer">Visit provider website<ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>
           </Button> : <p className="text-xs text-ink/75">Provider website not listed by the source.{r.phone ? " Call the office for its website." : ""}</p>)}
-          {!isVaKind(r.kind) && homepage && r.provider_website_source === "search" && <p className="border-l-4 border-ink bg-sun p-2 text-xs font-semibold">{SEARCH_SITE_DISCLAIMER}</p>}
           {!isVaKind(r.kind) && r.homepageCheck && <p className={`border-l-4 border-ink p-2 text-xs font-semibold ${r.homepageCheck.status === "working" ? "bg-minttint" : "bg-sun"}`}>
             {r.homepageCheck.status === "working" ? "Provider website works" : r.homepageCheck.status === "unavailable" ? "Provider website unavailable. Call the office; this does not mean care is unavailable." : r.homepageCheck.status === "unexpected_redirect" ? `Unexpected website redirect${r.homepageCheck.redirectedTo ? ` to ${r.homepageCheck.redirectedTo}` : ""}. Confirm the website with the office before using it.` : "Website could not be confirmed (it may block automated checks). Call the office to confirm."}
             <span className="mt-1 block">Website checked: {new Date(r.homepageCheck.checkedAt).toLocaleString()}</span>

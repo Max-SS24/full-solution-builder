@@ -12,10 +12,6 @@ export const Route = createFileRoute("/api/public/jobs/validate-care-options")({
           const { validateCommunityHomepageBatch } = await import("@/lib/weekly-homepage-checks.server");
           return Response.json({ success: true, ...(await validateCommunityHomepageBatch()) });
         }
-        if (body.part === "website-lookup") {
-          const { lookupWebsiteBatch } = await import("@/lib/website-lookup.server");
-          return Response.json({ success: true, ...(await lookupWebsiteBatch()) });
-        }
         if (body.part === "va-discover") {
           const { discoverVaFacilities } = await import("@/lib/care-options.server");
           return Response.json({ success: true, ...(await discoverVaFacilities()) });
