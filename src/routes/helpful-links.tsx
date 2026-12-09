@@ -8,13 +8,15 @@ export const Route = createFileRoute("/helpful-links")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
-      { title: "Helpful links | VA Navigator" },
-      { name: "description", content: "Official VA.gov facility locators and common VA forms, checked every Sunday." },
+      { title: "Official VA Locators & Mental Health Forms | VA Navigator" },
+      { name: "description", content: "Links to official VA.gov facility locators, Vet Centers and common VA forms, checked every Sunday." },
       { property: "og:title", content: "Helpful VA links and forms | VA Navigator" },
       { property: "og:description", content: "VA locators and forms from VA.gov, verified weekly." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/helpful-links" },
     ],
+    links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/helpful-links" }],
   }),
   component: HelpfulLinksPage,
 });

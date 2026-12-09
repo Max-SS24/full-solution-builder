@@ -11,7 +11,9 @@ export const Route = createFileRoute("/security")({
       { property: "og:description", content: "Where VA Navigator keeps your data, who can see it, and the privacy controls you have." },
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/security" },
     ],
+    links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/security" }],
   }),
   component: Security,
 });

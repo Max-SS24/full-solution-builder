@@ -11,6 +11,7 @@ export const Route = createFileRoute("/accessibility")({
       { property: "og:description", content: "How VA Navigator works toward Section 508 and WCAG 2.1 AA." },
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/accessibility" },
     ],
     links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/accessibility" }],
   }),

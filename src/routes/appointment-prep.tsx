@@ -13,13 +13,15 @@ export const Route = createFileRoute("/appointment-prep")({
     STAGES.includes(s["stage"] as VaStage) ? { stage: s["stage"] as VaStage } : {},
   head: () => ({
     meta: [
-      { title: "Prepare for your appointment | VA Navigator" },
-      { name: "description", content: "Facts from official VA.gov pages on community care eligibility, referrals and urgent care, re-checked before they're shown." },
+      { title: "VA Community Care Eligibility & Appointment Prep | VA Navigator" },
+      { name: "description", content: "Official VA.gov facts on community care eligibility, referrals and urgent care, checked before they're shown. Make a printable Care Card." },
       { property: "og:title", content: "Prepare for your VA or community care appointment" },
       { property: "og:description", content: "What VA.gov says about eligibility, referrals and urgent care, with a source link for every fact." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/appointment-prep" },
     ],
+    links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/appointment-prep" }],
   }),
   component: PrepPage,
 });

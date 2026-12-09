@@ -9,13 +9,15 @@ export const Route = createFileRoute("/questionnaire")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
-      { title: "Quick questions | VA Navigator" },
-      { name: "description", content: "Answer a few optional questions so VA Navigator can find the right care with fewer chat questions." },
+      { title: "Veteran Care Questionnaire | VA Navigator" },
+      { name: "description", content: "Answer a few optional questions about location, VA enrollment and care preferences to find matching VA or community mental-health care." },
       { property: "og:title", content: "Quick questions | VA Navigator" },
       { property: "og:description", content: "Optional questions that help VA Navigator find veteran mental-health care faster." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/questionnaire" },
     ],
+    links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/questionnaire" }],
   }),
   component: Questionnaire,
 });

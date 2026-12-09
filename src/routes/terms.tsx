@@ -11,6 +11,7 @@ export const Route = createFileRoute("/terms")({
       { property: "og:description", content: "Independence, information-only, and crisis notices for VA Navigator." },
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/terms" },
     ],
     links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/terms" }],
   }),

@@ -11,6 +11,7 @@ export const Route = createFileRoute("/privacy")({
       { property: "og:description", content: "How VA Navigator handles searches, accounts, and site analytics." },
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/privacy" },
     ],
     links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/privacy" }],
   }),

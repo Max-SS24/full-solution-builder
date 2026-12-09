@@ -40,13 +40,15 @@ export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
-      { title: "VA Navigator | Find Veteran mental-health care" },
-      { name: "description", content: "Describe what you need in plain words and get source-linked VA and community care options." },
-      { property: "og:title", content: "VA Navigator | Veteran Mental Health Navigator" },
+      { title: "Veteran Mental Health Care Finder | VA & Community Options" },
+      { name: "description", content: "Find nearby VA clinics, Vet Centers and community providers for PTSD, depression, anxiety and substance use. Free and source-linked, no sign-in needed." },
+      { property: "og:title", content: "Veteran Mental Health Care Finder | VA Navigator" },
       { property: "og:description", content: "Plain-language search for VA and community mental-health care, with sources shown." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://va-navigator.lovable.app/" },
     ],
+    links: [{ rel: "canonical", href: "https://va-navigator.lovable.app/" }],
   }),
   validateSearch: (s: Record<string, unknown>): { h?: string } => (typeof s["h"] === "string" ? { h: s["h"] } : {}),
   component: Home,
