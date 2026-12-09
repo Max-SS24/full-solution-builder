@@ -29,3 +29,4 @@
 - Assistant replies link only allowlisted official hosts (src/lib/official-links.ts); other URLs stay plain text to avoid AI-invented links.
 - A saved va_facility that parses as a place (placeOf) is a temporary nearby-offer search point only, never copied into location.
 - Registered-at-VA with no facility: auto-offer 6 nearest VA locations from the ZIP or city/state (nearbyOffer); a ZIP alone becomes the location via listings or OSM reverse lookup; 'one-on-one VA care' is never a place.
+- Community appointment/contact links come only from same-site links on the provider's own working homepage (findAppointmentLink), re-found and checked each Sunday; shown only while that check passes, never guessed.

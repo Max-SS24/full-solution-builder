@@ -31,7 +31,7 @@ export const replaceSavedCare = createServerFn({ method: "POST" })
     const radius = v.distance_miles ?? 50;
     const options = (rows ?? []).filter((o) => o.data_sources?.enabled).map((o) => ({
       id: o.external_id, name: o.name, kind: o.kind, city: o.city, state: o.state, formats: o.formats, needs: o.needs,
-      care_types: o.care_types, payment: o.insurance, veteran_focus: o.veteran_focus, phone: o.phone, source_url: o.website, provider_website: o.provider_website,
+      care_types: o.care_types, payment: o.insurance, veteran_focus: o.veteran_focus, phone: o.phone, source_url: o.website, provider_website: o.provider_website, appointment_url: (o.appointment_check as { status?: string } | null)?.status === "working" ? o.appointment_url : null,
       source_name: o.data_sources?.name ?? "", verified: false, last_checked: o.last_validated, bio: o.bio,
       distance_miles: origin && o.lat != null && o.lon != null ? Math.round(milesBetween(origin, { lat: o.lat, lon: o.lon }) * 10) / 10 : null,
     } satisfies CareResult)).filter((r) => r.distance_miles != null ? r.distance_miles <= radius : r.city?.toLowerCase() === city?.toLowerCase());

@@ -1,5 +1,5 @@
 import { communityHomepage } from "./care-links";
-import { checkHomepage } from "./homepage-check.server";
+import { checkHomepage, discoverAppointmentPage } from "./homepage-check.server";
 import { checkCommunityCare } from "./community-care-check.server";
 
 /** Each Sunday, attempt every saved community homepage once, in bounded batches.
@@ -19,7 +19,7 @@ export async function validateCommunityHomepageBatch(limit = 40) {
   if (error) throw new Error(error.message);
 
   const checks = new Map<string, ReturnType<typeof checkHomepage>>();
-  const counts = { homepages_checked: 0, working: 0, unavailable: 0, unexpected_redirect: 0, unconfirmed: 0, no_homepage: 0 };
+  const counts = { homepages_checked: 0, working: 0, unavailable: 0, unexpected_redirect: 0, unconfirmed: 0, no_homepage: 0, appointment_pages: 0 };
   const rows = data ?? [];
   for (let start = 0; start < rows.length; start += 3) await Promise.all(rows.slice(start, start + 3).map(async (row) => {
     const url = communityHomepage({ ...row, source_url: row.website });
@@ -32,16 +32,22 @@ export async function validateCommunityHomepageBatch(limit = 40) {
       counts[check.status]++;
       outcome = { url, ...check };
     } else counts.no_homepage++;
+    // Re-find the appointment page on the provider's own site each week; it can move or disappear.
+    const appointment = url && outcome?.status === "working" ? await discoverAppointmentPage(url) : null;
+    if (appointment) counts.appointment_pages++;
     const care = await checkCommunityCare(row);
     const { error: historyError } = await supabaseAdmin.from("community_check_history").upsert({
       care_option_id: row.id, week_start: week.toISOString().slice(0, 10), checked_at: care.checkedAt,
       provider_name: row.name, city: row.city, state: row.state, homepage_url: url,
       homepage_status: outcome?.status ?? "no_homepage", redirected_to: outcome?.redirectedTo ?? null,
+      appointment_url: appointment?.url ?? null, appointment_status: appointment?.check.status ?? null,
       care_status: care.status, care_reason: care.reason, source_url: row.website,
     }, { onConflict: "care_option_id,week_start" });
     if (historyError) throw new Error(historyError.message);
     const { error: writeError } = await supabaseAdmin.from("care_options").update({
       homepage_check: outcome,
+      // Keep the last appointment link when the site couldn't be read this week; drop it only when the homepage now works without one.
+      ...(appointment ? { appointment_url: appointment.url, appointment_check: { url: appointment.url, ...appointment.check } } : outcome?.status === "working" || !url ? { appointment_url: null, appointment_check: null } : {}),
       homepage_checked_at: outcome?.checkedAt ?? new Date().toISOString(),
       care_check: care, care_checked_at: care.checkedAt,
       ...(care.status === "listed" ? { last_validated: care.checkedAt.slice(0, 10) } : {}),

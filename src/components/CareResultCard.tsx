@@ -76,6 +76,9 @@ export function CareResultCard({ result: r, need, location, messaging, observe, 
         <p className="text-xs font-semibold text-ink/75">Appointments, specific services and coverage are not confirmed. Check with the facility; VA community care may need authorization.</p>
         {!unavailable ? <div className="grid gap-2">
           {r.phone && <CallLink phone={r.phone} />}
+          {!isVaKind(r.kind) && homepage && r.appointment_url && <Button asChild className="h-auto min-h-11 whitespace-normal border-2 border-ink bg-sun text-ink hover:bg-sun/80">
+            <a href={r.appointment_url} target="_blank" rel="noopener noreferrer">{/contact/i.test(r.appointment_url) ? "Contact page" : "Appointment page"} on provider's site<ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>
+          </Button>}
           {!isVaKind(r.kind) && (homepage ? <Button asChild variant="outline" className="h-auto min-h-11 whitespace-normal border-2 border-ink">
             <a href={homepage} target="_blank" rel="noopener noreferrer">Visit provider website<ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>
           </Button> : <p className="text-xs text-ink/75">Provider website not listed by the source.{r.phone ? " Call the office for its website." : ""}</p>)}

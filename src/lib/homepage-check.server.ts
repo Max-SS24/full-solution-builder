@@ -73,3 +73,29 @@ export async function saveLiveHomepageChecks(rows: (CareResult & { homepageCheck
     if (error) console.error("[homepage] save live check", error.message);
   }));
 }
+
+/** Read the provider's homepage (public addresses only, same site) and find its own appointment or contact page,
+ * then check that page the same way as the homepage. Returns null when the homepage links none. */
+export async function discoverAppointmentPage(homepage: string, request: Fetcher = fetch): Promise<{ url: string; check: HomepageCheck } | null> {
+  const { findAppointmentLink } = await import("./appointment-link");
+  const signal = AbortSignal.timeout(10000);
+  try {
+    let url = new URL(homepage);
+    for (let hop = 0; hop < 6; hop++) {
+      if (!expectedHomepageRedirect(new URL(homepage), url) || !await publicHost(url.hostname, request, signal)) return null;
+      const response = await fetchSite(request, url.href, { redirect: "manual", signal });
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel();
+        const location = response.headers.get("location");
+        if (!location) return null;
+        url = new URL(location, url);
+        continue;
+      }
+      if (!response.ok || !(response.headers.get("content-type") ?? "").includes("html")) { await response.body?.cancel(); return null; }
+      const html = (await response.text()).slice(0, 600_000);
+      const link = findAppointmentLink(html, url.href);
+      return link ? { url: link, check: await checkHomepage(link, request) } : null;
+    }
+    return null;
+  } catch (e) { console.error("[appointment] discover", e instanceof Error ? e.message : e); return null; }
+}

@@ -1,0 +1,2 @@
+ALTER TABLE public.care_options ADD COLUMN IF NOT EXISTS appointment_url text, ADD COLUMN IF NOT EXISTS appointment_check jsonb;
+ALTER TABLE public.community_check_history ADD COLUMN IF NOT EXISTS appointment_url text, ADD COLUMN IF NOT EXISTS appointment_status text;

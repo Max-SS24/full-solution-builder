@@ -157,6 +157,8 @@ export type Database = {
       }
       care_options: {
         Row: {
+          appointment_check: Json | null
+          appointment_url: string | null
           bio: string | null
           care_check: Json | null
           care_checked_at: string | null
@@ -191,6 +193,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          appointment_check?: Json | null
+          appointment_url?: string | null
           bio?: string | null
           care_check?: Json | null
           care_checked_at?: string | null
@@ -224,6 +228,8 @@ export type Database = {
           website: string
         }
         Update: {
+          appointment_check?: Json | null
+          appointment_url?: string | null
           bio?: string | null
           care_check?: Json | null
           care_checked_at?: string | null
@@ -424,6 +430,8 @@ export type Database = {
       }
       community_check_history: {
         Row: {
+          appointment_status: string | null
+          appointment_url: string | null
           auto_resolved_at: string | null
           auto_resolved_note: string | null
           care_option_id: string
@@ -447,6 +455,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          appointment_status?: string | null
+          appointment_url?: string | null
           auto_resolved_at?: string | null
           auto_resolved_note?: string | null
           care_option_id: string
@@ -469,6 +479,8 @@ export type Database = {
           week_start: string
         }
         Update: {
+          appointment_status?: string | null
+          appointment_url?: string | null
           auto_resolved_at?: string | null
           auto_resolved_note?: string | null
           care_option_id?: string
