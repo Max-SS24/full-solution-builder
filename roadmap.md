@@ -58,4 +58,4 @@
 - [x] Persona follow-ups: crisis/911 replies no longer carry the comparison sentence; 027 one-step reply shortened (live rerun passed)
 - [x] Run signed-in AI PTSD/spouse, anxiety/work, and chest-tightness recovery checks; inspect/test reopening, different options, and stale-history/replacement fixtures. Findings recorded in docs/07-signed-chat-verification.md; no behavior changes requested or made.
 - [x] Contact form: show questions remaining + warning before last allowed question
-- [ ] Look up missing provider websites (NPI listings): show only if site matches official phone AND address, HTTPS with verified certificate, with a not-official-source disclaimer — waiting on Firecrawl connection
+- [ ] Look up missing provider websites (NPI listings): show only if site matches official phone AND address, HTTPS with verified certificate, with a not-official-source disclaimer — waiting on user: web search service connection was declined
