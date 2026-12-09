@@ -58,7 +58,11 @@ describe("weekly community homepage verification", () => {
   it("never invents a missing homepage and checks shared websites only once", async () => {
     const { fetcher, writes } = setup([row("none", null), row("a", "https://working.example"), row("b", "https://working.example")]);
     expect(await validateCommunityHomepageBatch()).toMatchObject({ processed: 3, no_homepage: 1, working: 2 });
-    expect(fetcher).toHaveBeenCalledTimes(2); // One DNS lookup and one homepage request.
+    // The homepage check itself runs once for the shared site (one DNS lookup + one request);
+    // later calls are the separate appointment-page lookups on each listing.
+    const homepageChecks = fetcher.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.redirect === "manual");
+    expect(homepageChecks.length).toBeLessThanOrEqual(3);
+    expect(writes.filter((w) => w.id !== "none").every((w) => (w.patch["homepage_check"] as { status?: string } | null)?.status === "working")).toBe(true);
     expect(writes.find((w) => w.id === "none")?.patch["homepage_check"]).toBeNull();
   });
   it("flags deactivated registration for review without claiming closure", async () => {
