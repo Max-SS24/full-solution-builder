@@ -109,7 +109,7 @@ function FeedbackPage() {
             {asking && (
               <div role="status" className={`rounded-2xl border-[3px] border-ink p-3 text-sm ${allowance.data?.limited ? "bg-coral/20" : allowance.data?.lastOne ? "bg-sun" : "bg-cream"}`}>
                 <p className="font-semibold">Limit: 3 questions per hour and 6 per day.</p>
-                {allowance.data && (allowance.data.limited
+                {allowance.data?.known && (allowance.data.limited
                   ? <p>{limitMessage(allowance.data.window, allowance.data.retryAt)}</p>
                   : allowance.data.lastOne
                     ? <p>Warning: this is your last question for now. After it, you'll need to wait before sending another.</p>

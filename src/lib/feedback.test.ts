@@ -57,3 +57,12 @@ describe("question allowance warning", () => {
     expect(questionAllowance(3, 3).remaining).toBe(0);
   });
 });
+
+describe("retry time shown to signed-out visitors", () => {
+  it("rounds up to the next quarter hour and never earlier than the real time", async () => {
+    const { coarseRetry } = await import("./feedback");
+    expect(coarseRetry("2026-12-23T02:07:31.000Z")).toBe("2026-12-23T02:15:00.000Z");
+    expect(coarseRetry("2026-12-23T02:15:00.000Z")).toBe("2026-12-23T02:15:00.000Z");
+    expect(coarseRetry(null)).toBeNull();
+  });
+});

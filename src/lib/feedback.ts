@@ -46,3 +46,9 @@ export function questionAllowance(hourCount: number, dayCount: number) {
   return { remaining, lastOne: remaining === 1 };
 }
 export const overLimit = (recent: number) => recent >= FEEDBACK_HOURLY_LIMIT;
+/** Retry time rounded up to the next quarter hour, so a shared network never reveals exactly when someone else wrote. */
+export function coarseRetry(retryAt: string | null) {
+  if (!retryAt) return null;
+  const step = 15 * 60_000;
+  return new Date(Math.ceil(Date.parse(retryAt) / step) * step).toISOString();
+}

@@ -6,6 +6,9 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
+    // The page redirect is not enough: a password-only session must not erase a code-protected account.
+    const { requireCodeCleared } = await import("./mfa-gate.server");
+    await requireCodeCleared(supabase);
     await supabase.from("search_history").delete().eq("user_id", userId);
     await supabase.from("user_preferences").delete().eq("user_id", userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

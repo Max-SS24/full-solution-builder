@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { feedbackSchema, isQuestionKind, overLimit, questionLimitResult, questionAllowance } from "./feedback";
+import { feedbackSchema, isQuestionKind, overLimit, questionLimitResult, questionAllowance, coarseRetry } from "./feedback";
 
 async function senderHash() {
   const { getRequest } = await import("@tanstack/react-start/server");
@@ -22,11 +22,16 @@ async function questionUsage(hash: string) {
   return { hourCount: hourRows.length, dayCount: list.length, oldestHour: hourRows[0]?.created_at ?? null, oldestDay: list[0]?.created_at ?? null };
 }
 
-/** How many questions this sender has left; counts only, no message data. */
+/**
+ * How many questions a signed-in account has left; counts only, no message data.
+ * Signed-out visitors are identified by network only, so nothing stored is read for them:
+ * otherwise anyone on the same network could see when others wrote. Their limit is enforced on send.
+ */
 export const getQuestionAllowance = createServerFn({ method: "GET" }).handler(async () => {
-  const { hash } = await senderHash();
+  const { userId, hash } = await senderHash();
+  if (!userId) return { known: false as const, remaining: null, lastOne: false, limited: false as const, window: null, retryAt: null };
   const u = await questionUsage(hash);
-  return { ...questionAllowance(u.hourCount, u.dayCount), ...questionLimitResult(u.hourCount, u.dayCount, u.oldestHour, u.oldestDay) };
+  return { known: true as const, ...questionAllowance(u.hourCount, u.dayCount), ...questionLimitResult(u.hourCount, u.dayCount, u.oldestHour, u.oldestDay) };
 });
 
 // Public endpoint: anyone may send feedback or a question; only admins can read it (RLS).
@@ -41,7 +46,7 @@ export const submitFeedback = createServerFn({ method: "POST" })
     if (isQuestionKind(data.kind)) {
       const u = await questionUsage(hash);
       const check = questionLimitResult(u.hourCount, u.dayCount, u.oldestHour, u.oldestDay);
-      if (check.limited) return { saved: false, limited: true, window: check.window, retryAt: check.retryAt };
+      if (check.limited) return { saved: false, limited: true, window: check.window, retryAt: userId ? check.retryAt : coarseRetry(check.retryAt) };
     }
     const { data: saved, error } = await supabaseAdmin.from("feedback").insert({
       kind: data.kind,
