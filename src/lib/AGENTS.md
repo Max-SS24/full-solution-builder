@@ -31,3 +31,4 @@
 - Registered-at-VA with no facility: auto-offer 6 nearest VA locations from the ZIP or city/state (nearbyOffer); a ZIP alone becomes the location via listings or OSM reverse lookup; 'one-on-one VA care' is never a place.
 - Community appointment/contact links come only from same-site links on the provider's own working homepage (findAppointmentLink), re-found and checked each Sunday; shown only while that check passes, never guessed.
 - NPI listings never get search-found websites: they show only official registry data. The retired lookup code is kept on git branch archive/npi-website-lookup for reference.
+- Browser-supplied chat history never reaches the AI under the assistant role (aiConversation in chat-transcript.ts sends it as one unverified data block); sensitive account actions call requireCodeCleared() server-side; signed-out question allowance reads no stored rows and guest retry times are rounded (coarseRetry).
