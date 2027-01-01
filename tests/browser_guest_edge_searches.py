@@ -168,7 +168,7 @@ async def case_territory(browser):
     s = await state(page)
     await page.screenshot(path=str(SHOTS / "territory.png"))
     if s["listings"]:
-        check(s["heading"].startswith(f"{s['listings']} care options"), f"territory: {s['listings']} listings shown with a matching heading")
+        check(re.match(rf"{s['listings']} (source-listed )?care options", s["heading"]) is not None, f"territory: {s['listings']} listings shown with a matching heading")
     else:
         check(s["steps_heading"] == ["Next steps for the Northern Mariana Islands"], "territory with no listings: shows fixed next steps for the area")
         check(bool(s["step_links"]) and all(h.startswith(OFFICIAL) for h in s["step_links"]), "territory next steps link only to official VA.gov / SAMHSA / FindTreatment pages")

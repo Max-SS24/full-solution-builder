@@ -42,7 +42,7 @@ async def say(page, text):
     bot = page.locator('[role=dialog] p.w-fit:not(.ml-auto)')
     if await bot.count():
         return await bot.last.inner_text()
-    return await page.locator('#chat [aria-live="polite"] > div.whitespace-pre-line').last.inner_text()
+    return await page.locator('#chat [aria-live="polite"] div.whitespace-pre-line').last.inner_text()
 
 
 async def state(page):

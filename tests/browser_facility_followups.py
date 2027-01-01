@@ -67,10 +67,12 @@ async def case(browser, empty_lookup, answer_place):
         assert expected in await page.get_by_text('VA facility:', exact=False).inner_text()
         # A subsequent short turn must replay the accepted name/pick, not lose it again.
         await say(page, 'yes')
+        await page.keyboard.press('Escape')
+        await page.get_by_role('navigation', name='Results sections').get_by_role('button', name=re.compile('^Next steps')).click()
         card = page.get_by_role('region', name='Your VA facility', exact=True)
         await card.wait_for(state='visible', timeout=15000)
         await card.screenshot(path=str(SHOTS / f'{label}.png'))
-        assert expected in await card.inner_text(), await card.inner_text()
+        assert expected in await card.inner_text(), (await card.inner_text()).replace('\n', ' | ')
         source = card.get_by_role('link', name=re.compile('Official VA.gov page'))
         if answer_place or await source.count():
             assert re.match(r'https://www\.va\.gov/', await source.get_attribute('href'))

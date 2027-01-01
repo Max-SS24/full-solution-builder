@@ -73,3 +73,9 @@ export function pickCandidate(answer: string, names: string[]): string | "none" 
   const hits = names.filter((nm) => { const have = new Set(words(nm)); return said.every((w) => have.has(w)); });
   return hits.length === 1 ? hits[0]! : null;
 }
+
+/** The facility list from the previous reply, to repeat when the answer wasn't a pick (both list wordings). */
+export function reofferList(prevBot: string): string {
+  const starts = [prevBot.indexOf("I found"), prevBot.indexOf("Here are")].filter((i) => i >= 0);
+  return starts.length ? prevBot.slice(Math.min(...starts)) : prevBot;
+}

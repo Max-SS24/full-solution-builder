@@ -60,6 +60,20 @@ export function milesBetween(a: { lat: number; lon: number }, b: { lat: number; 
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/**
+ * ZIP-center estimates come from a public map service that occasionally misplaces a ZIP code.
+ * Keep one only when it is plausible: within 75 miles for a listing in the searched city,
+ * within 300 miles for a listing in the searched territory. Otherwise no miles are shown.
+ */
+export function plausibleZipEstimate(listing: { city?: string | null; state?: string | null }, location: string | null, miles: number): boolean {
+  if (!Number.isFinite(miles)) return false;
+  const [city = "", state = ""] = (location ?? "").split(",").map((x) => x.trim().toLowerCase());
+  const sameState = !!state && (listing.state ?? "").trim().toLowerCase() === state;
+  if (sameState && !!city && (listing.city ?? "").trim().toLowerCase() === city) return miles <= 75;
+  if (sameState && ["pr", "gu", "vi", "as", "mp"].includes(state)) return miles <= 300;
+  return true;
+}
+
 /** Nearest first; listings without a known distance go last. */
 export function sortByDistance<T extends { distance_miles?: number | null }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => (a.distance_miles ?? Infinity) - (b.distance_miles ?? Infinity));

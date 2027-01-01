@@ -169,7 +169,8 @@ export function fallbackExtract(text: string): Variables {
       : pick(["therapy", "counseling", "psychiatry", "residential"]),
     need: needsSaid(t)[0] ?? NEED_PATTERNS.find(([, re]) => re.test(t))?.[0] ?? null,
     payment: pick(["tricare", "medicaid", "medicare", "self-pay"]) ?? (t.includes("insurance") ? "private" : null),
-    va_vs_community: t.includes("not the va") || t.includes("community") || t.includes("civilian") || t.includes("private therapist")
+    va_vs_community: wantsBothIn(t) ? "both"
+      : t.includes("not the va") || t.includes("community") || t.includes("civilian") || t.includes("private therapist")
         || /don'?t want (to deal with )?(the )?va/.test(t) || /no[n -]?va/.test(t) || /avoid (the )?va/.test(t)
         || /don'?t want (to deal with )?(the )?government/.test(t) || /no[n -]?government/.test(t) || /outside (the )?va/.test(t) ? "community"
       : /\bboth\b|either|no preference|don'?t care|compare/.test(t) ? "both"
@@ -179,7 +180,7 @@ export function fallbackExtract(text: string): Variables {
     va_registered: /not (registered|a patient)|never been seen/.test(t) ? "no"
       : /not sure (if|whether) i'?m registered/.test(t) ? "unsure"
       : /(i'?m|i am|already) (registered|a patient)|registered (at|with)|my va (clinic|hospital|medical center)/.test(t) ? "yes" : null,
-    va_facility: text.match(/(?:registered|a patient|seen|go) (?:at|to) (?:the )?([A-Z][\w.'-]*(?: [A-Z0-9][\w.'-]*){0,6})/)?.[1] ?? null,
+    va_facility: namedFacility(text.match(/(?:registered|a patient|seen|go) (?:at|to) (?:the )?([A-Z][\w.'-]*(?: [A-Z0-9][\w.'-]*){0,6})/)?.[1]),
     urgency: CRISIS_RE.test(t) || HARM_OTHERS_RE.test(t) ? "crisis" : t.includes("soon") || t.includes("asap") ? "soon" : null,
   };
 }
@@ -268,7 +269,7 @@ export const navigate = createServerFn({ method: "POST" })
     }
 
     // Short answers ("yes", "no", "not sure") to the question the navigator just asked.
-    const { placeOf, offeredNames, pickCandidate, candidatesReply, isFacilityQuestion, facilityAnswer } = await import("./facility-place");
+    const { placeOf, offeredNames, pickCandidate, candidatesReply, isFacilityQuestion, facilityAnswer, reofferList } = await import("./facility-place");
     const lastUser = data.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
     const previous = data.messages.at(-2);
     const prevBot = previous?.role === "assistant" ? previous.content : "";
@@ -287,12 +288,14 @@ export const navigate = createServerFn({ method: "POST" })
     let facilityPrompt: string | null = null;
     let holdFacility = false;
     const offeredFac = offeredNames(prevBot);
-    if (offeredFac.length && fix !== "ask") {
+    // "Community care is fine" in reply to the facility list is a choice, not a missed pick: no VA facility is needed then.
+    const communityNow = fallbackExtract(lastUser).va_vs_community === "community";
+    if (offeredFac.length && fix !== "ask" && !communityNow) {
       const pick = typeof fix === "string" ? null : pickCandidate(lastUser, offeredFac);
       if (pick === "none") { holdFacility = true; facilityPrompt = "No problem. What's the name of your VA facility or clinic, or a nearby city and state?"; }
       else if (pick) variables.va_facility = pick;
       else if ((facilityPlace = placeOf(typeof fix === "string" ? fix : lastUser))) holdFacility = true;
-      else if (!fix) { holdFacility = true; facilityPrompt = `Sorry, I didn't catch which one. ${prevBot.slice(prevBot.indexOf("I found"))}`; }
+      else if (!fix) { holdFacility = true; facilityPrompt = `Sorry, I didn't catch which one. ${reofferList(prevBot)}`; }
     } else if (isFacilityQuestion(prevBot) || fix) {
       facilityPlace = placeOf(typeof fix === "string" ? fix : lastUser);
     }
@@ -377,7 +380,7 @@ export const navigate = createServerFn({ method: "POST" })
 
     // Where the person is: a ZIP they typed wins, otherwise their city/state.
     const { geocode, geocodeZip } = await import("./connectors.server");
-    const { milesBetween, sortByDistance, reviewReason, wantsDistance, withDistances, hideUnaskedDistances } = await import("./care-rules");
+    const { milesBetween, plausibleZipEstimate, sortByDistance, reviewReason, wantsDistance, withDistances, hideUnaskedDistances } = await import("./care-rules");
     const zip = data.messages.filter((m) => m.role === "user").map((m) => m.content.match(/\b(\d{5})(?:-\d{4})?\b/)?.[1]).filter(Boolean).at(-1);
     let origin: { lat: number; lon: number } | null = null;
     try {
@@ -481,7 +484,10 @@ export const navigate = createServerFn({ method: "POST" })
         })
         .filter((x): x is { score: number; item: CareResult } => !!x && x.score > 0)
         .sort((a, b) => b.score - a.score)
-        .slice(0, v.va_vs_community === "community" ? 6 : 24)
+        // "Both": keep every matching VA location so the nearest ones are chosen below, not only those that outscored community listings.
+        .filter((x, i, list) => v.va_vs_community === "both"
+          ? x.item.kind.includes("VA") || x.item.kind === "Vet Center" || list.slice(0, i).filter((y) => !(y.item.kind.includes("VA") || y.item.kind === "Vet Center")).length < 24
+          : i < (v.va_vs_community === "community" ? 6 : 24))
         .map((x) => x.item);
       // VA care: nearest locations first, with the distance shown on each listing.
       if (v.va_vs_community === "va") results = sortByDistance(results).slice(0, 6);
@@ -500,7 +506,9 @@ export const navigate = createServerFn({ method: "POST" })
         }
         const estimated: CareResult[] = [];
         results = results.map((r) => {
-          if (r.lat == null && r.zip && found.has(r.zip)) { const p = { ...r, ...found.get(r.zip)!, geo_estimated: true }; estimated.push(p); return p; }
+          const at = r.lat == null && r.zip ? found.get(r.zip) : undefined;
+          // The map service sometimes misplaces a ZIP (far out at sea): show no miles rather than a wrong distance.
+          if (at && plausibleZipEstimate(r, v.location, milesBetween(origin, at))) { const p = { ...r, ...at, geo_estimated: true }; estimated.push(p); return p; }
           return r;
         });
         results = withDistances(results, origin);
@@ -755,6 +763,20 @@ const TOPIC_RE: [string, RegExp][] = [
   ["va_registered", /(registered|enrolled) as a patient/i],
   ["va_facility", /which VA facility/i],
 ];
+/** "Both VA and community care": both kinds named together, unless they also say they want to avoid the VA. */
+export function wantsBothIn(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/not the va|don'?t want (to deal with )?(the )?(va|government)|avoid (the )?va|outside (the )?va/.test(t)) return false;
+  const va = /\b(va|v\.a\.|veterans affairs)\b/, civ = /\b(community|civilian)\b/;
+  return t.split(/[.?!\n]+/).some((s) => /\bboth\b/.test(s) && va.test(s) && civ.test(s))
+    || /\bva\b[^.?!\n]{0,12}\b(and|&|plus)\b[^.?!\n]{0,12}\b(community|civilian)\b/.test(t)
+    || /\b(community|civilian)\b[^.?!\n]{0,20}\b(and|&|plus)\b[^.?!\n]{0,8}\bva\b/.test(t);
+}
+/** "Registered at the VA" names the VA system, not a facility. */
+export function namedFacility(name: string | null | undefined): string | null {
+  const n = (name ?? "").trim().replace(/[.,]+$/, "");
+  return !n || /^(the )?(va|v\.a|veterans affairs|va (clinic|hospital|health ?care|medical center|system))$/i.test(n) ? null : (name ?? null);
+}
 /** True when the text asks for VA care, ignoring VA words that are part of a facility name. */
 export function vaChoiceIn(text: string): boolean {
   const t = text.toLowerCase().replace(/\b[a-z.'’ ]{0,60}?\bva\b\s+(medical center|hospital|clinic|health care system|healthcare system|vamc|cboc|outpatient clinic)\b/g, " ");
@@ -790,7 +812,7 @@ export function addressOf(bio?: string | null): string | null {
 /** Detects a facility correction. Returns the new name, "ask" when they only said it's wrong, or null. */
 export function correctFacility(text: string): string | "ask" | null {
   const named = text.match(/(?:my (?:va )?facility is (?:actually |really )?|i'?m (?:actually )?registered at |change (?:my )?(?:va )?facility to |it'?s actually |i actually go to )(?:the )?(.{3,120}?)[.!]?\s*$/i);
-  if (named) return named[1]!.trim();
+  if (named) { const name = namedFacility(named[1]!.trim()); if (name) return name; }
   if (/(not|isn'?t|wrong) (?:my |the right )?(?:va )?facility|wrong (?:va )?(?:clinic|hospital|facility)|that'?s not (?:where i'?m registered|my (?:clinic|hospital|facility))|change my (?:va )?facility|update my (?:va )?facility/i.test(text)) return "ask";
   return null;
 }

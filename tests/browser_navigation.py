@@ -16,12 +16,12 @@ from playwright.async_api import async_playwright, expect
 ORIGIN = "http://localhost:8080"
 SCREENSHOTS = Path("/tmp/browser/route-history-refresh")
 PAGES = [
-    ("/", "VA Navigator | Find Veteran mental-health care", None),
+    ("/", "Veteran Mental Health Care Finder | VA & Community Options", None),
     ("/auth", "Sign in | VA Navigator", "Sign in"),
     ("/reset-password", "Set a new password | VA Navigator", "Set a new password"),
-    ("/questionnaire", "Quick questions | VA Navigator", "Quick questions"),
-    ("/appointment-prep", "Prepare for your appointment | VA Navigator", "Prepare for your appointment"),
-    ("/helpful-links", "Helpful links | VA Navigator", "Helpful links"),
+    ("/questionnaire", "Veteran Care Questionnaire | VA Navigator", "Quick questions"),
+    ("/appointment-prep", "VA Community Care Eligibility & Appointment Prep | VA Navigator", "Prepare for your appointment"),
+    ("/helpful-links", "Official VA Locators & Mental Health Forms | VA Navigator", "Helpful links"),
     ("/security", "Data storage & security | VA Navigator", "Data storage & security"),
     ("/account", "My account | VA Navigator", "My account"),
     ("/history", "My search history | VA Navigator", "My search history"),

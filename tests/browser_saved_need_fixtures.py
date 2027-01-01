@@ -69,7 +69,7 @@ async def main():
                     await page.get_by_role('button', name='Checking replacements…', exact=True).wait_for(state='detached', timeout=120000)
                     await page.wait_for_timeout(500)
                     report['after'] = await state(page)
-                    report['reply'] = await page.locator('#chat [aria-live="polite"] > div.whitespace-pre-line').last.inner_text()
+                    report['reply'] = await page.locator('#chat [aria-live="polite"] div.whitespace-pre-line').last.inner_text()
                     await page.screenshot(path=str(out / (name + '-after.png')))
                 reports.append(report)
         finally:
